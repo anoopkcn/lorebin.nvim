@@ -1,0 +1,116 @@
+# lorebin.nvim
+
+Use [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim to turn source comments into tasks, follow record IDs and search tasks, notes and decisions across projects. Records open as editable Markdown files. Lists and search results open in quickfix.
+
+## Install from a local checkout
+
+You need Neovim 0.10 or later and Lorebin 0.4.2 on your `PATH`. Add this line to `init.lua` before Neovim loads plugins.
+
+```lua
+vim.opt.runtimepath:prepend(vim.fn.expand("~/develop/lorebin.nvim"))
+```
+
+Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`. The plugin registers `:Lorebin` on startup. It sets no keymaps by default.
+
+## Start a task
+
+1. If your project has no `.lorebin/` directory, change Neovim's working directory to the project root and run `:Lorebin init`.
+2. Run `:Lorebin new Investigate slow startup` or put the cursor on a saved comment such as `-- TODO: Investigate slow startup` and run `:Lorebin todo`.
+3. Edit the new record and save it with `:write`. Run `:Lorebin ref` to see which files mention it.
+4. Run `:Lorebin close` from the saved record when the task is done. You can still find it with `:Lorebin ls -c` or `:Lorebin search startup`.
+
+The plugin looks for the nearest `.lorebin/` above the current file. It uses the working directory for unnamed buffers. The CLI reads saved files. Save your changes before searching or updating a record.
+
+## Work with records
+
+| Command | What it does |
+|---|---|
+| `:Lorebin init` | Initialize Lorebin in Neovim's working directory. |
+| `:Lorebin new [flags] [title]` | Create a task and open it in a split. Omit the title to enter it at a prompt. A line range supplies the Markdown body. |
+| `:Lorebin new --type note [title]` | Create a note. Use `--type decision` to record a decision. |
+| `:Lorebin todo` | Create a task from the current saved line, replace its marker with `TASK(ID)` on disk and reload the source buffer. |
+| `:Lorebin find [query]` | Look up an ID or match titles across all records with a Vim regex. Uppercase letters enable case sensitivity. A single match opens directly. Multiple matches go to quickfix. |
+| `:Lorebin goto [ID]` | Open an ID under the cursor or a `TASK(ID)` on the line. You can also use `:Lorebin show ID`. |
+| `:Lorebin ref [ID]` | List references in the current checkout, including citations of a specified `PROJECT/ID`. Lorebin skips files ignored by Git. |
+| `:Lorebin yank [ID]` | Copy the current record's full ID or the ID at the cursor. |
+| `:Lorebin ls [flags]` | List open tasks. Use `-a` for all records, `-c` for closed tasks, `-r` for reverse order or `--type note` for notes. |
+| `:Lorebin ready [--cached]` | List tasks with no outstanding dependencies. |
+| `:Lorebin resume [ID]` | Read a handoff summary, including files that may have changed since verification. |
+| `:Lorebin close [ID]` | Close the current task or a task named by ID. |
+| `:Lorebin doctor` | Locate broken links, cycles, invalid replacements and closed tasks with unfinished next steps. |
+
+Use a full ID or a unique prefix of the part after the dash. For a record in another project, use both full IDs as `PROJECT/ID`. With no query, `:Lorebin find` follows a reference on the current line or lists open tasks. Press `Tab` to complete commands, flags, types and IDs. Press `q` to close a read-only report.
+
+Put options before a title or search query. Use `--` to start the text with a literal option name. For example, `:Lorebin new -- --cached is slow` creates a task titled `--cached is slow`. Use `--file %` for the current file or quote a path with spaces. For example, `:Lorebin new --file % --tag build --similar Check the cache` links the current file and reports similar open tasks and inbox suggestions after saving. Use `--depends-on ID`, `--source ID`, `--origin PROJECT/ID` or `--supersedes ID` to link records.
+
+## Search across projects
+
+`:Lorebin search [flags] [query]` lists ranked passages in quickfix and shows why each record matched. Press `Enter` to open a passage in its checkout. The plugin locates the passage in the saved Markdown. If it cannot find the passage or only the title matched, the jump falls back to the start of the record.
+
+| Command | What it searches |
+|---|---|
+| `:Lorebin search` | Records associated with the current file. |
+| `:Lorebin search slow startup` | The current checkout and its enabled connections, unless you set the project scope to `local`. |
+| `:Lorebin search --local --file "src/test file.lua" startup` | Local records matching the file, the text or both. |
+| `:Lorebin search --connected --depth 2 startup` | The current checkout and projects up to two connections away. |
+| `:Lorebin search --project ID startup` | One registered project. Repeat `--project ID` to select several. |
+| `:Lorebin search --global --max-bytes 16000 startup` | All registered projects and the current checkout, with a larger passage budget. |
+
+Use `:Lorebin project list` to find project IDs and `:Lorebin project connections` to inspect connections. Run `:Lorebin project connect ID` to include another project in connected searches. Check the default with `:Lorebin project scope`. The quickfix title reports any passages omitted because of the byte limit.
+
+## Query the local index
+
+By default, `ls`, `ready` and `search` check for changes to saved records. Add `--cached` to skip this check. Run `:Lorebin sync` to build or refresh the local index and wait for the counts of added, updated and removed records.
+
+`:Lorebin query` runs one read-only SQL statement against the existing local index. It does not refresh the index. The split shows the column names and rows, separated by tabs.
+
+```vim
+:Lorebin query SELECT kind, count(*) FROM records GROUP BY kind
+```
+
+## Review suggestions
+
+| Command | What it does |
+|---|---|
+| `:Lorebin new --inbox [title]` | Propose a local task. Add `--type note` for a note. |
+| `:1,3Lorebin new --outbox PROJECT --source ID [title]` | Send lines 1 through 3 as the proposal body to a directly connected project. Supply a local source ID. |
+| `:Lorebin inbox [ID]` | List suggestions awaiting review or read one by its full ID. |
+| `:Lorebin outbox [ID]` | List sent suggestions or read one and check its outcome. |
+| `:Lorebin accept ID` | Accept an inbox suggestion and open the resulting record. |
+| `:Lorebin dismiss ID [--reason text]` | Decline a suggestion. The sender can read the reason. |
+| `:Lorebin withdraw ID` | Withdraw a pending suggestion sent to another project. |
+
+Use `--all` or `--status STATE` with either list to review the history. Check the checkout's acceptance policy with `:Lorebin project acceptance`. A suggestion stays out of record searches until someone accepts it.
+
+## Configure Neovim
+
+The defaults work without calling `setup()`. Set `lorebin_cmd` to an absolute executable path if Neovim cannot find Lorebin.
+
+```lua
+require("lorebin").setup({
+    lorebin_cmd = "lorebin",
+    open_cmd = "split", -- split, vsplit, edit or tabedit
+    register = "+",
+})
+```
+
+These mappings keep the seven shortcuts from `tatr.nvim`. Lorebin uses its own record IDs and list filters. The plugin leaves existing `tasks/` directories untouched.
+
+```lua
+local map = vim.keymap.set
+map("n", "<leader>tn", "<Cmd>Lorebin new<CR>", { desc = "Create a Lorebin task" })
+map("n", "<leader>tt", "<Cmd>Lorebin todo<CR>", { desc = "Convert a TODO to a task" })
+map("n", "<leader>tf", ":Lorebin find ", { desc = "Find a Lorebin record" })
+map("n", "<leader>tr", "<Cmd>Lorebin ref<CR>", { desc = "List record references" })
+map("n", "<leader>ty", "<Cmd>Lorebin yank<CR>", { desc = "Copy the record ID" })
+map("n", "<leader>tl", "<Cmd>Lorebin ls<CR>", { desc = "List open tasks" })
+map("n", "<leader>tg", "<Cmd>Lorebin goto<CR>", { desc = "Open the referenced record" })
+```
+
+## Run the tests
+
+From the plugin directory, run the integration tests with Lorebin on your `PATH` or set `LOREBIN` to its absolute path. The tests create and remove two temporary checkouts and an isolated registry.
+
+```sh
+nvim --headless -u NONE -i NONE -n -l tests/integration.lua
+```

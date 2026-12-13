@@ -1,0 +1,77 @@
+local cli = require("lorebin.cli")
+local M = {}
+local id_pattern = ("%d"):rep(8) .. "%-" .. ("[0-9a-hjkmnp-tv-z]"):rep(10)
+local qualified = "(p%-" .. id_pattern .. ")/(" .. id_pattern .. ")"
+
+--- Return the nearest checkout and relative buffer path. A missing checkout
+--- raises an error unless the command also works outside a project.
+function M.locate(optional)
+    if vim.b.lorebin_root then return vim.b.lorebin_root, vim.b.lorebin_record end
+    local name = vim.api.nvim_buf_get_name(0)
+    local file = vim.bo.buftype == "" and name ~= "" and vim.fn.isdirectory(name) == 0
+    local start = file and vim.fs.dirname(name) or vim.fn.getcwd()
+    if vim.fn.isdirectory(name) == 1 then start = name end
+    if vim.bo.buftype == "quickfix" then
+        local context = vim.fn.getqflist({ context = 0 }).context
+        if type(context) == "table" and context.lorebin_root then start = context.lorebin_root end
+    end
+    local root = vim.fs.root(start, ".lorebin")
+    if not root and optional then return nil end
+    if not root then error("No .lorebin directory found from " .. start .. ". Run :Lorebin init at the project root.", 0) end
+    local prefix = vim.endswith(root, "/") and root or root .. "/"
+    return root, file and name:sub(#prefix + 1) or nil
+end
+
+--- Resolve a qualified record ID in Lorebin's chosen checkout. Propagate
+--- unavailable or ambiguous project errors instead of guessing a path.
+function M.resolve(root, id)
+    local target, record = id:match("^" .. qualified .. "$")
+    if not target then return root, id end
+    local checkout = cli.run(root, { "project", "info", target })
+    return checkout.path, record
+end
+
+--- Return the full ID of the record containing this project-relative file.
+function M.owner(path)
+    return (path or ""):match("^%.lorebin/records/(" .. id_pattern .. ")/")
+end
+
+--- Find the ID at the cursor, falling back to a TASK reference on this line.
+function M.at_cursor()
+    local line = vim.api.nvim_get_current_line()
+    local col = vim.api.nvim_win_get_cursor(0)[2] + 1
+    for start, target, record, after in line:gmatch("()%f[%w]" .. qualified .. "%f[%W]()") do
+        if start <= col and col < after then return target .. "/" .. record end
+    end
+    for start, id, after in line:gmatch("()%f[%w](" .. id_pattern .. ")%f[%W]()") do
+        if start <= col and col < after and line:sub(start - 2, start - 1) ~= "p-" then return id end
+    end
+    local previous
+    for start, id in line:gmatch("()TASK%((" .. id_pattern .. ")%)") do
+        if start > col then return previous or id end
+        previous = id
+    end
+    return previous
+end
+
+--- Refuse CLI writes when the loaded copy is protected or differs from disk.
+function M.check_buffer(buf, disk)
+    if not buf or not vim.api.nvim_buf_is_loaded(buf) then return end
+    local options = vim.bo[buf]
+    if options.modified then error("Save your changes before updating this file.", 0) end
+    if options.readonly or not options.modifiable then error("This buffer is read-only.", 0) end
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    if not vim.deep_equal(lines, disk) then error("File changed on disk. Reload it before continuing.", 0) end
+end
+
+--- Refresh a clean buffer after the CLI replaces the file, preserving its view.
+function M.reload(buf)
+    if not buf or not vim.api.nvim_buf_is_loaded(buf) then return end
+    vim.api.nvim_buf_call(buf, function()
+        local view = vim.fn.winsaveview()
+        vim.cmd("keepalt keepjumps edit")
+        vim.fn.winrestview(view)
+    end)
+end
+
+return M
