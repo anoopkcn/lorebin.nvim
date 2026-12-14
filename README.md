@@ -2,15 +2,29 @@
 
 Use [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim to turn source comments into tasks, follow record IDs and search tasks, notes and decisions across projects. Records open as editable Markdown files. Lists and search results open in quickfix.
 
-## Install from a local checkout
+## Install
 
-You need Neovim 0.10 or later and Lorebin 0.4.2 on your `PATH`. Add this line to `init.lua` before Neovim loads plugins.
+You need Neovim 0.10 or later and the Lorebin 0.4.2 CLI on your `PATH`. The plugin registers `:Lorebin` on startup and sets no keymaps by default.
+
+### Install from GitHub with `vim.pack.add`
+
+On Neovim 0.12 or later, make sure Git is on your `PATH` and add this line to `init.lua`.
+
+```lua
+vim.pack.add({ "https://github.com/anoopkcn/lorebin.nvim" })
+```
+
+Restart Neovim and confirm the installation when prompted. Run `:help lorebin` to check that the plugin loaded.
+
+### Use a local checkout
+
+If you already cloned the repository or use Neovim 0.10 or 0.11, add this line to `init.lua` instead. Adjust the path to match your checkout.
 
 ```lua
 vim.opt.runtimepath:prepend(vim.fn.expand("~/develop/lorebin.nvim"))
 ```
 
-Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`. The plugin registers `:Lorebin` on startup. It sets no keymaps by default.
+Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`.
 
 ## Start a task
 
