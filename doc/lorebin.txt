@@ -45,6 +45,9 @@ The sync command only updates the index.
                      Run one read-only statement on the existing local
                      index. See |lorebin-index|.
 :Lorebin close [ID]  Close a saved task. Omit ID inside its record folder.
+:Lorebin remove [ID] [--dry-run]
+                     Preview or permanently delete a local record.
+                     See |lorebin-remove|.
 :Lorebin doctor      Find broken links, cycles, invalid replacements and
                      closed tasks with unfinished next steps.
 :Lorebin project [command]
@@ -78,6 +81,17 @@ option name. Enclose paths with spaces in quotes. >
 --supersedes ID      Replace a note or decision of the same type.
 
 For --inbox, --outbox and --resubmit see |lorebin-suggestions|.
+
+                                                      *lorebin-remove*
+Run :Lorebin remove ID --dry-run to preview a deletion. Omit ID inside the
+record folder. References in the current checkout and attachments in the
+record directory block removal and appear in |quickfix|. Check other
+projects and checkouts separately.
+
+:Lorebin remove ID checks the record again and asks you to confirm its
+full ID and title. Cancel is the default. Removal stops if the buffer has
+unsaved edits or the file changes on disk during confirmation. After
+deletion, the plugin closes the record buffer.
 
                                                       *lorebin-search*
 Search lists ranked passages and shows why each record matched. With no

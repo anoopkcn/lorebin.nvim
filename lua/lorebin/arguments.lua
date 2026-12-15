@@ -11,6 +11,7 @@ local flags = {
         "--slug", "--inbox", "--outbox", "--resubmit" },
     similar = { "--type", "--file", "--limit", "--local", "--worktrees", "--connected", "--project", "--global" },
     show = { "--full", "--history", "--similar" },
+    remove = { "--dry-run" },
     project = { "list", "connections", "scope", "acceptance", "connect", "disconnect",
         "discover", "prefer", "forget", "upgrade", "fork" },
 }
@@ -113,6 +114,7 @@ function M.complete(lead, line, pos)
         local values = { scope = { "local", "connected" }, acceptance = { "agent", "manual", "disabled" } }
         candidates = values[prev] or {}
     elseif sub == "sync" or (n == 3 and (sub == "show" or vim.tbl_contains(id_commands, sub)))
+        or (sub == "remove" and (n == 3 or prev == "--dry-run") and not vim.startswith(lead, "-"))
         or (sub == "new" and vim.tbl_contains({ "--source", "--depends-on", "--supersedes" }, prev)) then
         return ids({ "list", "-a", "-r" }, lead)
     elseif n == 3 and (sub == "accept" or sub == "dismiss") then

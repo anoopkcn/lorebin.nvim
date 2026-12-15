@@ -174,6 +174,56 @@ local function test_replacements()
     vim.cmd.close()
 end
 
+local function test_remove(task, id)
+    local attachment = fn.fnamemodify(task, ":h") .. "/evidence.txt"
+    fn.writefile({ "Evidence" }, attachment)
+    local blocked = qf("remove " .. id .. " --dry-run", 2)
+    assert(blocked[1].lnum == 2 and blocked[1].text:find("Reference"))
+    assert(api.nvim_buf_get_name(blocked[2].bufnr) == attachment)
+    assert(fn.filereadable(task) == 1 and fn.filereadable(attachment) == 1)
+
+    run("new --slug disposable Temporary draft")
+    local buf, filename = api.nvim_get_current_buf(), api.nvim_buf_get_name(0)
+    local draft = fn.expand("%:p:h:t")
+    assert(vim.tbl_contains(fn.getcompletion("Lorebin remove ", "cmdline"), draft))
+    assert(vim.tbl_contains(fn.getcompletion("Lorebin remove disposable --", "cmdline"), "--dry-run"))
+    run("remove --dry-run", "Would remove " .. draft)
+    run("remove other-project/disposable", "local ID")
+    run("remove --force", "local ID")
+    api.nvim_buf_set_lines(buf, -1, -1, false, { "Unsaved" })
+    run("remove disposable", "Save")
+    vim.cmd("edit!")
+    local confirm = fn.confirm
+    fn.confirm = function(prompt, _, default)
+        assert(prompt:find(draft, 1, true) and prompt:find("Temporary draft"))
+        assert(default == 1)
+        return default
+    end
+    run("remove")
+    assert(fn.filereadable(filename) == 1 and api.nvim_buf_is_valid(buf))
+    fn.confirm = function()
+        fn.writefile({ "", "External edit" }, filename, "a")
+        return 2
+    end
+    run("remove disposable", "Revision changed")
+    run("remove", "changed on disk")
+    vim.cmd("edit!")
+    fn.confirm = function() return 2 end
+    run("remove disposable", "Removed " .. draft)
+    assert(fn.filereadable(filename) == 0 and not api.nvim_buf_is_valid(buf))
+    qf("search --local Temporary draft", 0)
+
+    run("new --slug another Another draft")
+    local file = api.nvim_buf_get_name(0)
+    vim.cmd.bwipeout()
+    vim.cmd.split(fn.fnameescape(file .. ".bak"))
+    api.nvim_set_current_line("Keep this buffer")
+    run("remove another", "Removed")
+    fn.confirm = confirm
+    assert(fn.filereadable(file) == 0 and api.nvim_get_current_line() == "Keep this buffer")
+    vim.cmd("bwipeout!")
+end
+
 local function test()
     local outside = tmp
     fn.mkdir(root .. "/src", "p")
@@ -269,6 +319,7 @@ local function test()
     vim.cmd("only")
     vim.cmd("edit!")
     test_index(task)
+    test_remove(task, id)
     test_suggestions()
     test_replacements()
     test_connected(id, outside)

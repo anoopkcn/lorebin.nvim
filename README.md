@@ -58,6 +58,7 @@ The plugin looks for the nearest `.lorebin/` above the current file. It uses the
 | `:Lorebin show [ID]` | Read a summary in a split. Omit the ID to use the record, project or suggestion under the cursor or the current record. Use `:Lorebin show ID --full` for the full text of a record or suggestion. |
 | `:Lorebin similar [flags] title` | Check for related records and inbox suggestions before creating a record. |
 | `:Lorebin close [ID]` | Close the current task or a task named by ID. |
+| `:Lorebin remove [ID] [--dry-run]` | Preview or permanently delete a local record. Omit the ID to use the current record. |
 | `:Lorebin doctor` | Locate broken links, cycles, invalid replacements and closed tasks with unfinished next steps. |
 
 Use a full 12-character record ID such as `k7mx4p9q2v8d`, a unique prefix such as `k7mx` or a record slug. Use the full ID in lasting references because prefixes can become ambiguous. Project IDs start with `p-` and suggestion IDs start with `s-`. For a record in another project, use `PROJECT/ID` or a pair of slugs such as `docs/slow-start`.
@@ -67,6 +68,12 @@ With no query, `:Lorebin find` follows a reference on the current line or opens 
 Put options before a title or search query. Use `--` to start the text with a literal option name. For example, `:Lorebin new -- --tag is slow` creates a task titled `--tag is slow`.
 
 Use `--file %` for the current file or quote a path with spaces. The `--slug NAME` option gives the record a short name. To link records, use `--depends-on ID`, `--source ID`, `--origin PROJECT/ID` or `--supersedes ID`.
+
+## Remove a record
+
+Run `:Lorebin remove ID --dry-run` to preview a deletion. If Lorebin finds references in this checkout or attachments in the record directory, it blocks removal and lists them in quickfix. Check other projects and checkouts separately.
+
+Run `:Lorebin remove ID` to delete the record permanently. The plugin checks the record again and asks you to confirm its full ID and title. It stops if the record buffer has unsaved edits or the file changes on disk during confirmation. After deletion, the plugin closes the record buffer.
 
 ## Search across projects
 

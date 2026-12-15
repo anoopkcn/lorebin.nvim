@@ -1,8 +1,7 @@
 local M = { executable = "lorebin" }
 
 local function decode(result, command, plain)
-    -- Doctor returns 2 with a valid list of issues.
-    local issues = command == "doctor" and result.code == 2 and result.stdout ~= ""
+    local issues = (command == "doctor" or command == "remove") and result.code == 2 and result.stdout ~= ""
     local message = vim.trim(result.stderr or "")
     if result.code ~= 0 and not issues then
         error(message ~= "" and message or "lorebin exited with code " .. result.code, 0)

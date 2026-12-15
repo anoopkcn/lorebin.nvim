@@ -104,13 +104,52 @@ local function search(root, path, rest)
     results.search(root, args, "search " .. (rest ~= "" and rest or path), query)
 end
 
+local function record_buffer(filename)
+    local buf = vim.fn.bufnr(filename)
+    if buf == -1 then return -1 end
+    local name = vim.api.nvim_buf_get_name(buf)
+    if name == filename then return buf end
+    local path = vim.uv.fs_realpath(filename)
+    if path and vim.uv.fs_realpath(name) == path then return buf end
+    return -1
+end
+
 local function close(root, record, text)
-    local buf = vim.fn.bufnr(vim.fs.joinpath(root, record.path))
+    local buf = record_buffer(vim.fs.joinpath(root, record.path))
     local lines = vim.split(text:gsub("\r\n", "\n"):gsub("\n$", ""), "\n", { plain = true })
     project.check_buffer(buf, lines)
     cli.run(root, { "edit", record.id, "--status", "closed", "--revision", record.revision })
     project.reload(buf)
     info("Closed " .. record.id)
+end
+
+local function remove(root, path, args)
+    local id, dry_run
+    for i = 2, #args do
+        local arg = args[i]
+        if arg == "--dry-run" and not dry_run then
+            dry_run = true
+        elseif not id and arg:match("^[a-z0-9][a-z0-9%-]*$") then
+            id = arg
+        else
+            error("Use :Lorebin remove [local ID] [--dry-run]", 0)
+        end
+    end
+    id = id or project.owner(path)
+    if not id then error("Supply a local record ID or open a record first.", 0) end
+    local preview = cli.run(root, { "remove", "--dry-run", "--", id })
+    if results.show_removal_blockers(root, preview) then return end
+    local label = preview.id .. "  " .. preview.title
+    if dry_run then return info("Would remove " .. label .. "\nRevision: " .. preview.revision) end
+
+    local filename = vim.fs.joinpath(root, ".lorebin", "records", preview.id, "RECORD.md")
+    local buf = record_buffer(filename)
+    if buf ~= -1 then project.check_buffer(buf, vim.fn.readfile(filename)) end
+    if vim.fn.confirm("Permanently remove " .. label .. "?", "&Cancel\n&Remove", 1) ~= 2 then return end
+    local result = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
+    if not result.removed then return results.show_removal_blockers(root, result) end
+    if buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
+    info("Removed " .. label)
 end
 
 local function review(root, sub, rest)
@@ -148,6 +187,7 @@ local function execute(opts)
     end
     if sub == "accept" or sub == "dismiss" or sub == "withdraw" then return review(root, sub, rest) end
     if sub == "new" then return new(root, path, rest, opts) end
+    if sub == "remove" then return remove(root, path, opts.fargs) end
     if sub == "todo" then return todo(root, path) end
     if sub == "find" then return find(root, rest) end
     if sub == "search" then return search(root, path, rest) end
