@@ -4,7 +4,9 @@ Use [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim to turn source comm
 
 ## Install
 
-You need Neovim 0.10 or later and the Lorebin 0.6.0 CLI on your `PATH`. The plugin registers `:Lorebin` on startup and sets no keymaps by default.
+You need Neovim 0.10 or later and the Lorebin 0.7.0 CLI on your `PATH`. The plugin registers `:Lorebin` on startup and sets no keymaps by default.
+
+Lorebin 0.7.0 cannot read dated IDs. If your project uses them, migrate its project ID, record directories, suggestions and links before upgrading. Each record also needs a UTC timestamp such as `- CREATED: 2026-12-13T04:12:08.321Z`. The `:Lorebin sync` command only updates the index.
 
 ### Install from GitHub with `vim.pack.add`
 
@@ -33,6 +35,8 @@ Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`.
 3. Edit the new record and save it with `:write`. Run `:Lorebin ref` to see which files mention it.
 4. Run `:Lorebin close` from the saved record when the task is done. You can still find it with `:Lorebin list --status closed` or `:Lorebin search startup`.
 
+Lorebin sets the `CREATED` timestamp when it creates a record. Keep that line intact when editing.
+
 When you save `.lorebin/records/ID/RECORD.md`, the plugin runs `lorebin sync ID` in that checkout. Neovim waits for the sync to finish so you can search your edits immediately. This works even if you open the file directly. If sync fails, Neovim reports the error and your file stays saved.
 
 The plugin looks for the nearest `.lorebin/` above the current file. It uses the working directory for unnamed buffers.
@@ -49,14 +53,16 @@ The plugin looks for the nearest `.lorebin/` above the current file. It uses the
 | `:Lorebin goto [ID]` | Open the editable record for the given ID, the ID under the cursor or a `TASK(ID)` on the line. |
 | `:Lorebin ref [ID]` | List references in the current checkout, including citations of a specified `PROJECT/ID`. Lorebin skips files ignored by Git. |
 | `:Lorebin yank [ID]` | Copy the current record's full ID or the ID at the cursor. |
-| `:Lorebin list [flags]` | List open tasks, notes and decisions. Use `-a` for all records, `--status closed` for closed tasks or `--type note` for notes. |
+| `:Lorebin list [flags]` | List open tasks and current notes and decisions, newest first. Use `-a` to include closed tasks and superseded records or `-r` to start with the oldest records. |
 | `:Lorebin list --ready` | List open tasks with no outstanding dependencies. |
-| `:Lorebin show [ID]` | Read a summary in a split. Use `:Lorebin show ID --full` for the full text. |
+| `:Lorebin show [ID]` | Read a summary in a split. Omit the ID to use the record, project or suggestion under the cursor or the current record. Use `:Lorebin show ID --full` for the full text of a record or suggestion. |
 | `:Lorebin similar [flags] title` | Check for related records and inbox suggestions before creating a record. |
 | `:Lorebin close [ID]` | Close the current task or a task named by ID. |
 | `:Lorebin doctor` | Locate broken links, cycles, invalid replacements and closed tasks with unfinished next steps. |
 
-Use a full ID, a unique prefix of the part after the dash or a record slug. For a record in another project, use `PROJECT/ID` or a pair of slugs such as `docs/slow-start`. With no query, `:Lorebin find` follows a reference on the current line or lists open tasks, notes and decisions. Press `Tab` to complete commands, flags, types and IDs. Press `q` to close a read-only report.
+Use a full 12-character record ID such as `k7mx4p9q2v8d`, a unique prefix such as `k7mx` or a record slug. Use the full ID in lasting references because prefixes can become ambiguous. Project IDs start with `p-` and suggestion IDs start with `s-`. For a record in another project, use `PROJECT/ID` or a pair of slugs such as `docs/slow-start`.
+
+With no query, `:Lorebin find` follows a reference on the current line or opens the default list. Press `Tab` to complete commands, flags, types and IDs. For `:Lorebin show`, type `p-` or `s-` before pressing `Tab` to complete project or suggestion IDs. Press `q` to close a read-only report.
 
 Put options before a title or search query. Use `--` to start the text with a literal option name. For example, `:Lorebin new -- --tag is slow` creates a task titled `--tag is slow`.
 
@@ -65,6 +71,8 @@ Use `--file %` for the current file or quote a path with spaces. The `--slug NAM
 ## Search across projects
 
 `:Lorebin search [flags] [query]` lists ranked passages in quickfix and shows why each record matched. Press `Enter` to open a passage in its checkout. Neovim jumps to the line reported by Lorebin or to the matching line within a longer passage.
+
+If a search matches an earlier note or decision, Lorebin returns its current replacements. Use `:Lorebin list --all` to find earlier records and `:Lorebin show ID` to see what replaced one.
 
 | Command | What it searches |
 |---|---|

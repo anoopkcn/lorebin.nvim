@@ -2,8 +2,12 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.10
-or later and the Lorebin 0.6.0 executable. Saving a RECORD.md file updates
+or later and the Lorebin 0.7.0 executable. Saving a RECORD.md file updates
 that record in the local index. See |lorebin-index|.
+
+Lorebin 0.7.0 cannot read dated IDs. Migrate project IDs, record directories,
+suggestions and links before upgrading. Each record needs a CREATED timestamp.
+The sync command only updates the index.
 
                                                               *:Lorebin*
 :Lorebin init        Initialize the current working directory.
@@ -16,16 +20,20 @@ that record in the local index. See |lorebin-index|.
                      Find a record by ID, slug or title pattern.
                      Uppercase letters make the pattern case-sensitive.
                      With no query, follow the ID on the line or list
-                     open tasks, notes and decisions.
+                     open tasks and current notes and decisions.
 :Lorebin goto [ID]   Open a record using the ID at the cursor, a TASK(ID)
                      on this line or the current record.
-:Lorebin show [ID]   Read a summary in a split. Use :Lorebin show ID --full
-                     for the full text or --similar for related records.
+:Lorebin show [ID]   Read a summary in a split. Omit ID to use the record,
+                     project or suggestion at the cursor or the current
+                     record. A superseded record lists its replacements.
+                     Use :Lorebin show ID --full for the full text or
+                     --similar for related records.
 :Lorebin ref [ID]    List references in the current checkout.
 :Lorebin yank [ID]   Copy the current record ID or the ID on this line.
 :Lorebin list [flags]
-                     List open tasks, notes and decisions. Use -a for all
-                     records, --status closed for closed tasks or --ready
+                     List open tasks and current notes and decisions,
+                     newest first. Use -a to include closed tasks and
+                     superseded records, -r for oldest first or --ready
                      for unblocked tasks. See also |lorebin-suggestions|.
 :Lorebin similar [flags] {title}
                      Find related records and pending inbox suggestions.
@@ -42,13 +50,16 @@ that record in the local index. See |lorebin-index|.
 :Lorebin project [command]
                      Inspect or manage projects. See |lorebin-project|.
 
-Use a full ID, a unique prefix after the dash or a slug. For another
-project, use PROJECT/ID or a pair of slugs such as docs/slow-start.
+Use a full 12-character ID such as k7mx4p9q2v8d, a unique prefix such as
+k7mx or a slug. Use full IDs in lasting references. Project IDs begin with
+p- and suggestion IDs begin with s-. For another project, use PROJECT/ID
+or a pair of slugs such as docs/slow-start.
 Use :Lorebin goto to open the record and :Lorebin ref to find citations
 in the current checkout.
 
-Press <Tab> to complete commands, flags, types and IDs. In |quickfix| press
-<CR> to open a result. Press q to close a read-only report.
+Press <Tab> to complete commands, flags, types and IDs. With :Lorebin show,
+type p- or s- before <Tab> to complete project or suggestion IDs. In
+|quickfix| press <CR> to open a result. Press q to close a read-only report.
 
                                                          *lorebin-new*
 Put flags before the title. Use -- before a title that starts with an
@@ -92,8 +103,13 @@ Use -- before literal text that starts with an option name. >
 
 Choose one scope. Without a scope, Lorebin uses the checkout's setting.
 Search results open in their own checkout at the indexed passage.
+Matches on superseded notes and decisions lead to current replacements.
+Use :Lorebin list --all to find earlier records.
 
                                                        *lorebin-index*
+Lorebin sets CREATED when it creates a record. Keep the original timestamp
+when editing.
+
 Lists and searches read each checkout's index. When you save a file at
 .lorebin/records/ID/RECORD.md, the plugin runs lorebin sync ID in that
 checkout. Neovim waits for the sync so you can search your edits immediately.
@@ -114,7 +130,7 @@ Wait for the report before querying. Queries show tab-separated results. >
 :Lorebin project scope [MODE]       Show or set connected or local search.
 :Lorebin project acceptance [MODE]  Show or set agent, manual or disabled.
 
-Project IDs begin with p-. You can also use a project slug.
+Use a project slug or a full project ID beginning with p-.
 
                                                  *lorebin-suggestions*
 :Lorebin new --inbox [title]

@@ -81,7 +81,7 @@ local function find(root, query)
     if id ~= query then return open(checkout, cli.run(checkout, { "show", "--", id }).record.path) end
     local all = cli.run(root, { "list", "-a", "-r" })
     local matches = vim.tbl_filter(function(record)
-        return record.id == query or record.slug == query or vim.startswith(record.id:sub(10), query)
+        return record.slug == query or vim.startswith(record.id, query)
     end, all)
     if #matches == 0 then
         local case = query:gsub("\\.", ""):match("%u") and "\\C" or "\\c"
@@ -164,7 +164,7 @@ local function execute(opts)
 
     local id = rest ~= "" and rest or nil
     if not id and (sub == "close" or sub == "yank") then id = project.owner(path) end
-    if not id and sub ~= "close" then id = project.at_cursor() or project.owner(path) end
+    if not id and sub ~= "close" then id = project.at_cursor(sub == "show") or project.owner(path) end
     if not id then error("Supply a record ID or open a record first.", 0) end
     if sub == "show" then return results.report(root, { "show", "--", id }) end
     if sub == "ref" then return results.locations(root, { "ref", "--", id }) end

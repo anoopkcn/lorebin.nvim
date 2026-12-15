@@ -1,8 +1,10 @@
 local cli = require("lorebin.cli")
 local M = {}
-local id_pattern = ("%d"):rep(8) .. "%-" .. ("[0-9a-hjkmnp-tv-z]"):rep(10)
+local id_char = "[0-9a-hjkmnp-tv-z]"
+local id_pattern = id_char:rep(12)
+local project_pattern = "p%-" .. id_char:rep(16)
 local record_dir = "%.lorebin/records/(" .. id_pattern .. ")/"
-local qualified = "(p%-" .. id_pattern .. ")/(" .. id_pattern .. ")"
+local qualified = project_pattern .. "/" .. id_pattern
 
 --- Return the nearest checkout and relative buffer path. A missing checkout
 --- raises an error unless the command also works outside a project.
@@ -46,15 +48,22 @@ function M.sync_record(path)
 end
 
 --- Find the ID at the cursor, falling back to a TASK reference on this line.
-function M.at_cursor()
+function M.at_cursor(include_projects_and_suggestions)
     local line = vim.api.nvim_get_current_line()
     local col = vim.api.nvim_win_get_cursor(0)[2] + 1
-    for start, target, record, after in line:gmatch("()%f[%w]" .. qualified .. "%f[%W]()") do
-        if start <= col and col < after then return target .. "/" .. record end
+    local function match(pattern)
+        for start, id, after in line:gmatch("()%f[%w_](" .. pattern .. ")%f[^%w_]()") do
+            if start <= col and col < after then return id, start end
+        end
     end
-    for start, id, after in line:gmatch("()%f[%w](" .. id_pattern .. ")%f[%W]()") do
-        if start <= col and col < after and line:sub(start - 2, start - 1) ~= "p-" then return id end
+    local target = match(qualified)
+    if target then return target end
+    if include_projects_and_suggestions then
+        local other = match("s%-" .. id_pattern) or match(project_pattern)
+        if other then return other end
     end
+    local record, at = match(id_pattern)
+    if record and not line:sub(1, at - 1):match("%f[%w_][sp]%-$") then return record end
     local previous
     for start, id in line:gmatch("()TASK%((" .. id_pattern .. ")%)") do
         if start > col then return previous or id end

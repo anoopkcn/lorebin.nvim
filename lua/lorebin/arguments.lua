@@ -70,9 +70,8 @@ function M.command(opts)
 end
 
 local function ids(args, lead)
-    local registry = args[1] == "project"
     local ok, result = pcall(function()
-        if registry then return cli.run(nil, args) end
+        if args[1] == "project" then return cli.run(nil, args) end
         return cli.run(project.locate(), args)
     end)
     if not ok then return {} end
@@ -80,7 +79,7 @@ local function ids(args, lead)
     local menus = vim.fn.has("nvim-0.13") == 1
     for _, record in ipairs(result) do
         local id = record.id
-        if not seen[id] and (vim.startswith(id, lead) or vim.startswith(id:sub(registry and 12 or 10), lead)) then
+        if not seen[id] and vim.startswith(id, lead) then
             seen[id] = true
             candidates[#candidates + 1] = menus and { word = id, menu = record.title or record.path } or id
         end
@@ -103,7 +102,11 @@ function M.complete(lead, line, pos)
     elseif prev == "--status" then
         local box = vim.tbl_contains(words, "--inbox") or vim.tbl_contains(words, "--outbox")
         candidates = box and { "pending", "accepting", "accepted", "dismissed", "withdrawn" } or { "open", "closed" }
+    elseif sub == "show" and n == 3 and vim.startswith(lead, "s-") then
+        local inbox = ids({ "list", "--inbox", "--all" }, lead)
+        return vim.list_extend(inbox, ids({ "list", "--outbox", "--all" }, lead))
     elseif prev == "--project" or (sub == "new" and prev == "--outbox")
+        or (sub == "show" and n == 3 and vim.startswith(lead, "p-"))
         or (sub == "project" and vim.tbl_contains({ "connect", "disconnect" }, prev)) then
         return ids({ "project", "list" }, lead)
     elseif sub == "project" and n > 3 then
