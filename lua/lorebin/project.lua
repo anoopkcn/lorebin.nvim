@@ -1,6 +1,7 @@
 local cli = require("lorebin.cli")
 local M = {}
 local id_pattern = ("%d"):rep(8) .. "%-" .. ("[0-9a-hjkmnp-tv-z]"):rep(10)
+local record_dir = "%.lorebin/records/(" .. id_pattern .. ")/"
 local qualified = "(p%-" .. id_pattern .. ")/(" .. id_pattern .. ")"
 
 --- Return the nearest checkout and relative buffer path. A missing checkout
@@ -34,7 +35,14 @@ end
 
 --- Return the full ID of the record containing this project-relative file.
 function M.owner(path)
-    return (path or ""):match("^%.lorebin/records/(" .. id_pattern .. ")/")
+    return (path or ""):match("^" .. record_dir)
+end
+
+function M.sync_record(path)
+    local root, id = path:match("^(.*/)" .. record_dir .. "RECORD%.md$")
+    if not id then return end
+    local ok, err = pcall(cli.run, root, { "sync", id })
+    if not ok then vim.notify("lorebin: Saved " .. id .. " but sync failed. " .. err, vim.log.levels.ERROR) end
 end
 
 --- Find the ID at the cursor, falling back to a TASK reference on this line.

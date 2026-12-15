@@ -2,8 +2,8 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.10
-or later and the Lorebin 0.6.0 executable. See |lorebin-index| for how
-to refresh the index after editing a record.
+or later and the Lorebin 0.6.0 executable. Saving a RECORD.md file updates
+that record in the local index. See |lorebin-index|.
 
                                                               *:Lorebin*
 :Lorebin init        Initialize the current working directory.
@@ -94,7 +94,10 @@ Choose one scope. Without a scope, Lorebin uses the checkout's setting.
 Search results open in their own checkout at the indexed passage.
 
                                                        *lorebin-index*
-Lists and searches read each checkout's index.
+Lists and searches read each checkout's index. When you save a file at
+.lorebin/records/ID/RECORD.md, the plugin runs lorebin sync ID in that
+checkout. Neovim waits for the sync so you can search your edits immediately.
+If sync fails, Neovim reports the error and the file stays saved.
 
 After an external edit, run :Lorebin sync with the full record IDs. Omit
 the IDs to check the whole checkout after a merge or branch switch.

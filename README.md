@@ -33,6 +33,8 @@ Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`.
 3. Edit the new record and save it with `:write`. Run `:Lorebin ref` to see which files mention it.
 4. Run `:Lorebin close` from the saved record when the task is done. You can still find it with `:Lorebin list --status closed` or `:Lorebin search startup`.
 
+When you save `.lorebin/records/ID/RECORD.md`, the plugin runs `lorebin sync ID` in that checkout. Neovim waits for the sync to finish so you can search your edits immediately. This works even if you open the file directly. If sync fails, Neovim reports the error and your file stays saved.
+
 The plugin looks for the nearest `.lorebin/` above the current file. It uses the working directory for unnamed buffers.
 
 ## Work with records
