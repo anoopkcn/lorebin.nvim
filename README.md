@@ -4,7 +4,7 @@ Use [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim to turn source comm
 
 ## Install
 
-You need Neovim 0.10 or later and the Lorebin 0.4.2 CLI on your `PATH`. The plugin registers `:Lorebin` on startup and sets no keymaps by default.
+You need Neovim 0.10 or later and the Lorebin 0.6.0 CLI on your `PATH`. The plugin registers `:Lorebin` on startup and sets no keymaps by default.
 
 ### Install from GitHub with `vim.pack.add`
 
@@ -31,9 +31,9 @@ Run `:helptags ~/develop/lorebin.nvim/doc` once to enable `:help lorebin`.
 1. If your project has no `.lorebin/` directory, change Neovim's working directory to the project root and run `:Lorebin init`.
 2. Run `:Lorebin new Investigate slow startup` or put the cursor on a saved comment such as `-- TODO: Investigate slow startup` and run `:Lorebin todo`.
 3. Edit the new record and save it with `:write`. Run `:Lorebin ref` to see which files mention it.
-4. Run `:Lorebin close` from the saved record when the task is done. You can still find it with `:Lorebin ls -c` or `:Lorebin search startup`.
+4. Run `:Lorebin close` from the saved record when the task is done. You can still find it with `:Lorebin list --status closed` or `:Lorebin search startup`.
 
-The plugin looks for the nearest `.lorebin/` above the current file. It uses the working directory for unnamed buffers. The CLI reads saved files. Save your changes before searching or updating a record.
+The plugin looks for the nearest `.lorebin/` above the current file. It uses the working directory for unnamed buffers.
 
 ## Work with records
 
@@ -43,23 +43,26 @@ The plugin looks for the nearest `.lorebin/` above the current file. It uses the
 | `:Lorebin new [flags] [title]` | Create a task and open it in a split. Omit the title to enter it at a prompt. A line range supplies the Markdown body. |
 | `:Lorebin new --type note [title]` | Create a note. Use `--type decision` to record a decision. |
 | `:Lorebin todo` | Create a task from the current saved line, replace its marker with `TASK(ID)` on disk and reload the source buffer. |
-| `:Lorebin find [query]` | Look up an ID or match titles across all records with a Vim regex. Uppercase letters enable case sensitivity. A single match opens directly. Multiple matches go to quickfix. |
-| `:Lorebin goto [ID]` | Open an ID under the cursor or a `TASK(ID)` on the line. You can also use `:Lorebin show ID`. |
+| `:Lorebin find [query]` | Find a record by ID, slug or title. Title searches use Vim regexes and become case-sensitive when you include uppercase letters. A single match opens directly. Multiple matches go to quickfix. |
+| `:Lorebin goto [ID]` | Open the editable record for the given ID, the ID under the cursor or a `TASK(ID)` on the line. |
 | `:Lorebin ref [ID]` | List references in the current checkout, including citations of a specified `PROJECT/ID`. Lorebin skips files ignored by Git. |
 | `:Lorebin yank [ID]` | Copy the current record's full ID or the ID at the cursor. |
-| `:Lorebin ls [flags]` | List open tasks. Use `-a` for all records, `-c` for closed tasks, `-r` for reverse order or `--type note` for notes. |
-| `:Lorebin ready [--cached]` | List tasks with no outstanding dependencies. |
-| `:Lorebin resume [ID]` | Read a handoff summary, including files that may have changed since verification. |
+| `:Lorebin list [flags]` | List open tasks, notes and decisions. Use `-a` for all records, `--status closed` for closed tasks or `--type note` for notes. |
+| `:Lorebin list --ready` | List open tasks with no outstanding dependencies. |
+| `:Lorebin show [ID]` | Read a summary in a split. Use `:Lorebin show ID --full` for the full text. |
+| `:Lorebin similar [flags] title` | Check for related records and inbox suggestions before creating a record. |
 | `:Lorebin close [ID]` | Close the current task or a task named by ID. |
 | `:Lorebin doctor` | Locate broken links, cycles, invalid replacements and closed tasks with unfinished next steps. |
 
-Use a full ID or a unique prefix of the part after the dash. For a record in another project, use both full IDs as `PROJECT/ID`. With no query, `:Lorebin find` follows a reference on the current line or lists open tasks. Press `Tab` to complete commands, flags, types and IDs. Press `q` to close a read-only report.
+Use a full ID, a unique prefix of the part after the dash or a record slug. For a record in another project, use `PROJECT/ID` or a pair of slugs such as `docs/slow-start`. With no query, `:Lorebin find` follows a reference on the current line or lists open tasks, notes and decisions. Press `Tab` to complete commands, flags, types and IDs. Press `q` to close a read-only report.
 
-Put options before a title or search query. Use `--` to start the text with a literal option name. For example, `:Lorebin new -- --cached is slow` creates a task titled `--cached is slow`. Use `--file %` for the current file or quote a path with spaces. For example, `:Lorebin new --file % --tag build --similar Check the cache` links the current file and reports similar open tasks and inbox suggestions after saving. Use `--depends-on ID`, `--source ID`, `--origin PROJECT/ID` or `--supersedes ID` to link records.
+Put options before a title or search query. Use `--` to start the text with a literal option name. For example, `:Lorebin new -- --tag is slow` creates a task titled `--tag is slow`.
+
+Use `--file %` for the current file or quote a path with spaces. The `--slug NAME` option gives the record a short name. To link records, use `--depends-on ID`, `--source ID`, `--origin PROJECT/ID` or `--supersedes ID`.
 
 ## Search across projects
 
-`:Lorebin search [flags] [query]` lists ranked passages in quickfix and shows why each record matched. Press `Enter` to open a passage in its checkout. The plugin locates the passage in the saved Markdown. If it cannot find the passage or only the title matched, the jump falls back to the start of the record.
+`:Lorebin search [flags] [query]` lists ranked passages in quickfix and shows why each record matched. Press `Enter` to open a passage in its checkout. Neovim jumps to the line reported by Lorebin or to the matching line within a longer passage.
 
 | Command | What it searches |
 |---|---|
@@ -72,11 +75,11 @@ Put options before a title or search query. Use `--` to start the text with a li
 
 Use `:Lorebin project list` to find project IDs and `:Lorebin project connections` to inspect connections. Run `:Lorebin project connect ID` to include another project in connected searches. Check the default with `:Lorebin project scope`. The quickfix title reports any passages omitted because of the byte limit.
 
-## Query the local index
+## Update and query the local index
 
-By default, `ls`, `ready` and `search` check for changes to saved records. Add `--cached` to skip this check. Run `:Lorebin sync` to build or refresh the local index and wait for the counts of added, updated and removed records.
+Lists and searches read each checkout's index. After an external edit, run `:Lorebin sync ID` with the full ID from the record's directory name. You can supply several IDs. After a merge or branch switch, run `:Lorebin sync` without IDs to check the whole checkout. Wait for the counts of added, updated and removed records before querying.
 
-`:Lorebin query` runs one read-only SQL statement against the existing local index. It does not refresh the index. The split shows the column names and rows, separated by tabs.
+`:Lorebin query` runs one read-only SQL statement against the existing local index. The split shows the column names and rows, separated by tabs.
 
 ```vim
 :Lorebin query SELECT kind, count(*) FROM records GROUP BY kind
@@ -88,13 +91,14 @@ By default, `ls`, `ready` and `search` check for changes to saved records. Add `
 |---|---|
 | `:Lorebin new --inbox [title]` | Propose a local task. Add `--type note` for a note. |
 | `:1,3Lorebin new --outbox PROJECT --source ID [title]` | Send lines 1 through 3 as the proposal body to a directly connected project. Supply a local source ID. |
-| `:Lorebin inbox [ID]` | List suggestions awaiting review or read one by its full ID. |
-| `:Lorebin outbox [ID]` | List sent suggestions or read one and check its outcome. |
+| `:Lorebin list --inbox` | List suggestions awaiting review. |
+| `:Lorebin list --outbox` | List suggestions sent to other projects. |
+| `:Lorebin show ID --full` | Read a suggestion and its evidence. Use `--history` to see the review history. |
 | `:Lorebin accept ID` | Accept an inbox suggestion and open the resulting record. |
-| `:Lorebin dismiss ID [--reason text]` | Decline a suggestion. The sender can read the reason. |
-| `:Lorebin withdraw ID` | Withdraw a pending suggestion sent to another project. |
+| `:Lorebin dismiss ID [--message text]` | Decline a suggestion. The sender can read the reason. |
+| `:Lorebin withdraw ID [--message text]` | Withdraw a pending suggestion sent to another project. |
 
-Use `--all` or `--status STATE` with either list to review the history. Check the checkout's acceptance policy with `:Lorebin project acceptance`. A suggestion stays out of record searches until someone accepts it.
+Use `--all` or `--status STATE` with either list to include past suggestions. Check the checkout's acceptance policy with `:Lorebin project acceptance`. A suggestion stays out of record searches until someone accepts it.
 
 ## Configure Neovim
 
@@ -108,7 +112,7 @@ require("lorebin").setup({
 })
 ```
 
-These mappings keep the seven shortcuts from `tatr.nvim`. Lorebin uses its own record IDs and list filters. The plugin leaves existing `tasks/` directories untouched.
+You can add these mappings to `init.lua`.
 
 ```lua
 local map = vim.keymap.set
@@ -117,7 +121,7 @@ map("n", "<leader>tt", "<Cmd>Lorebin todo<CR>", { desc = "Convert a TODO to a ta
 map("n", "<leader>tf", ":Lorebin find ", { desc = "Find a Lorebin record" })
 map("n", "<leader>tr", "<Cmd>Lorebin ref<CR>", { desc = "List record references" })
 map("n", "<leader>ty", "<Cmd>Lorebin yank<CR>", { desc = "Copy the record ID" })
-map("n", "<leader>tl", "<Cmd>Lorebin ls<CR>", { desc = "List open tasks" })
+map("n", "<leader>tl", "<Cmd>Lorebin list<CR>", { desc = "List Lorebin records" })
 map("n", "<leader>tg", "<Cmd>Lorebin goto<CR>", { desc = "Open the referenced record" })
 ```
 

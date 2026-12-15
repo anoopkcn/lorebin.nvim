@@ -2,22 +2,22 @@ local cli = require("lorebin.cli")
 local project = require("lorebin.project")
 local M = {}
 
-local box = { "-a", "--all", "--status" }
 local flags = {
-    search = { "--local", "--connected", "--depth", "--project", "--global", "--cached", "--file", "--max-bytes" },
-    ls = { "-a", "--all", "-c", "--closed", "-r", "--reverse", "--type", "--cached" },
-    ready = { "--cached" },
+    search = { "--local", "--connected", "--depth", "--project", "--global", "--file", "--max-bytes",
+        "--type", "--status", "--tag", "--limit" },
+    list = { "-a", "--all", "-r", "--reverse", "--type", "--status", "--tag", "--file", "--limit",
+        "--ready", "--inbox", "--outbox" },
     new = { "--type", "--file", "--tag", "--source", "--depends-on", "--supersedes", "--origin",
-        "--similar", "--inbox", "--outbox", "--resubmit" },
-    inbox = box,
-    outbox = box,
-    dismiss = { "--reason" },
-    project = { "info", "list", "connections", "scope", "acceptance", "connect", "disconnect",
+        "--slug", "--inbox", "--outbox", "--resubmit" },
+    similar = { "--type", "--file", "--limit", "--local", "--worktrees", "--connected", "--project", "--global" },
+    show = { "--full", "--history", "--similar" },
+    project = { "list", "connections", "scope", "acceptance", "connect", "disconnect",
         "discover", "prefer", "forget", "upgrade", "fork" },
 }
-local switches = { "--local", "--connected", "--global", "--cached", "--similar", "--inbox", "--resubmit" }
-local id_commands = { "goto", "show", "ref", "yank", "close", "resume", "find" }
-local commands = vim.list_extend({ "init", "todo", "sync", "query", "doctor", "accept", "withdraw" }, id_commands)
+local switches = { "--local", "--worktrees", "--connected", "--global", "--inbox", "--resubmit",
+    "--ready", "-a", "--all", "-r", "--reverse" }
+local id_commands = { "goto", "ref", "yank", "close", "find" }
+local commands = vim.list_extend({ "init", "todo", "sync", "query", "doctor", "accept", "dismiss", "withdraw" }, id_commands)
 vim.list_extend(commands, vim.tbl_keys(flags))
 table.sort(commands)
 
@@ -34,7 +34,7 @@ function M.parse(sub, rest, path)
         if not vim.tbl_contains(flags[sub], flag) then break end
         rest = tail
         table.insert(args, flag)
-        if vim.tbl_contains(switches, flag) then
+        if vim.tbl_contains(switches, flag) or (sub == "list" and flag == "--outbox") then
             options[flag] = true
         else
             local value
@@ -62,7 +62,7 @@ end
 function M.command(opts)
     local sub, rest = opts.args:match("^%s*(%S+)%s*(.-)%s*$")
     if not vim.tbl_contains(commands, sub) then error("Use :Lorebin " .. table.concat(commands, "|"), 0) end
-    if vim.tbl_contains({ "init", "todo", "doctor", "sync" }, sub) and rest ~= "" then
+    if vim.tbl_contains({ "init", "todo", "doctor" }, sub) and rest ~= "" then
         error(":Lorebin " .. sub .. " takes no arguments.", 0)
     end
     if (opts.range or 0) > 0 and sub ~= "new" then error("Only :Lorebin new takes a range.", 0) end
@@ -71,7 +71,10 @@ end
 
 local function ids(args, lead)
     local registry = args[1] == "project"
-    local ok, result = pcall(function() return cli.run(project.locate(registry), args) end)
+    local ok, result = pcall(function()
+        if registry then return cli.run(nil, args) end
+        return cli.run(project.locate(), args)
+    end)
     if not ok then return {} end
     local candidates, seen = {}, {}
     local menus = vim.fn.has("nvim-0.13") == 1
@@ -93,29 +96,28 @@ function M.complete(lead, line, pos)
     local candidates = flags[sub] or {}
     if n == 2 then
         candidates = commands
-    elseif (sub == "ls" or sub == "new") and prev == "--type" then
+    elseif prev == "--type" then
         candidates = { "task", "note", "decision" }
     elseif prev == "--file" then
         candidates = { "%" }
     elseif prev == "--status" then
-        candidates = { "pending", "accepting", "accepted", "dismissed", "withdrawn" }
-    elseif prev == "--project" or prev == "--outbox"
-        or (sub == "project" and vim.tbl_contains({ "info", "connect", "disconnect" }, prev)) then
+        local box = vim.tbl_contains(words, "--inbox") or vim.tbl_contains(words, "--outbox")
+        candidates = box and { "pending", "accepting", "accepted", "dismissed", "withdrawn" } or { "open", "closed" }
+    elseif prev == "--project" or (sub == "new" and prev == "--outbox")
+        or (sub == "project" and vim.tbl_contains({ "connect", "disconnect" }, prev)) then
         return ids({ "project", "list" }, lead)
     elseif sub == "project" and n > 3 then
         local values = { scope = { "local", "connected" }, acceptance = { "agent", "manual", "disabled" } }
         candidates = values[prev] or {}
-    elseif (n == 3 and vim.tbl_contains(id_commands, sub))
+    elseif sub == "sync" or (n == 3 and (sub == "show" or vim.tbl_contains(id_commands, sub)))
         or (sub == "new" and vim.tbl_contains({ "--source", "--depends-on", "--supersedes" }, prev)) then
-        return ids({ "ls", "-a", "-r" }, lead)
+        return ids({ "list", "-a", "-r" }, lead)
     elseif n == 3 and (sub == "accept" or sub == "dismiss") then
-        return ids({ "inbox" }, lead)
+        return ids({ "list", "--inbox" }, lead)
     elseif n == 3 and sub == "withdraw" then
-        return ids({ "outbox", "--status", "pending" }, lead)
-    elseif n == 3 and (sub == "inbox" or sub == "outbox") and not vim.startswith(lead, "-") then
-        local matches = ids({ sub }, lead)
-        if lead == "" then vim.list_extend(matches, box) end
-        return matches
+        return ids({ "list", "--outbox", "--status", "pending" }, lead)
+    elseif n == 4 and (sub == "dismiss" or sub == "withdraw") then
+        candidates = { "--message" }
     end
     return vim.tbl_filter(function(word) return vim.startswith(word, lead) end, candidates)
 end
