@@ -38,6 +38,12 @@ Run `:Lorebin init` in the project root if the project has no `.lorebin/` direct
 
 Use a slug, a unique prefix or a full 12-character ID such as `k7mx4p9q2v8d`. Keep full IDs in lasting references. Use `PROJECT/ID` or `PROJECT/SLUG` to identify a record across projects. To edit a record in another checkout, select it with `--root DIR`.
 
+## Follow repository links
+
+In a record, place the cursor on `/docs/guide.md#setup` in `[Setup](/docs/guide.md#setup)` and press `gf`. Neovim opens `docs/guide.md` in the record's Git checkout and jumps to the Setup heading. If the heading is missing, the file stays open and Neovim shows a warning.
+
+The leading slash refers to the Git root even when the Lorebin project is in a subdirectory. You can open the record directly or with `:Lorebin edit ID`. The plugin leaves the Markdown and working directory unchanged. Relative attachments and plain file paths still use Neovim's normal `gf`.
+
 ## Enter commands
 
 Run `:Lorebin` to see the CLI menu. Use `:Lorebin help new`, `:Lorebin help suggestion send` or `:Lorebin show --stale --help` for a command's options. Press `Tab` to complete commands, flags, types and IDs. Press `Enter` in quickfix to open a result and `q` to close a report.

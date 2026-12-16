@@ -149,6 +149,73 @@ local function test_completion()
     assert(completes("--json list --", "--current") and completes("search --", "--root"))
 end
 
+local function test_links()
+    local repo, other = tmp .. "/link checkout", tmp .. "/elsewhere"
+    for _, dir in ipairs({ repo, other }) do
+        fn.mkdir(dir .. "/docs", "p")
+        fn.mkdir(dir .. "/data", "p")
+        assert(vim.system({ "git", "init", "-q", dir }):wait().code == 0)
+        fn.writefile({ "# Guide", "```", "## Setup", "```", "## Setup", "", "## Setup" }, dir .. "/docs/guide.md")
+        fn.writefile({ "file", dir }, dir .. "/data/results.csv")
+    end
+    fn.writefile({ "# Guide", "", "Repeat the read-only comparison", "----" }, repo .. "/docs/quick tour.md")
+    vim.cmd.cd(fn.fnameescape(other))
+    local cwd = fn.getcwd()
+    local body = table.concat({
+        "[Setup](/docs/guide.md#setup) and [Results](/data/results.csv)",
+        "[Again](/docs/guide.md#setup-1)",
+        "[Missing](/docs/guide.md#missing)",
+        "[Read](/docs/quick%20tour.md#repeat-the-read-only-comparison)",
+        "[Attachment](attachment.txt)",
+        "data/results.csv",
+        "[Deleted](/docs/deleted.md)",
+        "[Outside](/../elsewhere/data/results.csv)",
+    }, "\n")
+    for _, dir in ipairs({ repo, repo .. "/subproject" }) do
+        fn.mkdir(dir, "p")
+        local prefix = '--root "' .. dir .. '" '
+        run(prefix .. "init")
+        local result = vim.system({ cli, "--root", dir, "new", "Follow links", "-m", body }, { text = true }):wait()
+        assert(result.code == 0, result.stderr)
+        local id = vim.trim(result.stdout)
+        local folder = dir .. "/.lorebin/records/" .. id
+        local record = folder .. "/RECORD.md"
+        fn.writefile({ "attachment" }, folder .. "/attachment.txt")
+        for _, mode in ipairs({ "direct", "plugin" }) do
+            if mode == "direct" then vim.cmd.split(fn.fnameescape(record)) else run(prefix .. "edit " .. id) end
+            local buf = api.nvim_get_current_buf()
+            local function press_gf(text)
+                messages = {}
+                assert(fn.search("\\V" .. text, "w") > 0, text)
+                vim.cmd("normal gf")
+                assert(fn.getcwd() == cwd)
+            end
+            local function follow(text, path, line)
+                press_gf(text)
+                assert(vim.uv.fs_realpath(api.nvim_buf_get_name(0)) == vim.uv.fs_realpath(path), text)
+                if line then assert(fn.line(".") == line, text) end
+                assert(fn.maparg("gf", "n") == "")
+                api.nvim_set_current_buf(buf)
+            end
+            follow("/docs/guide.md#setup)", repo .. "/docs/guide.md", 5)
+            follow("/data/results.csv", repo .. "/data/results.csv")
+            follow("#setup-1", repo .. "/docs/guide.md", 7)
+            follow("#missing", repo .. "/docs/guide.md")
+            assert(notified("No heading for #missing"))
+            follow("quick%20tour", repo .. "/docs/quick tour.md", 3)
+            follow("attachment.txt", folder .. "/attachment.txt")
+            follow("data/results.csv", other .. "/data/results.csv")
+            for _, path in ipairs({ "/docs/deleted.md", "/../elsewhere/data/results.csv" }) do
+                press_gf(path)
+                assert(api.nvim_get_current_buf() == buf and notified("No file in this checkout"))
+            end
+            assert(not vim.bo.modified and vim.deep_equal(fn.getline(1, "$"), fn.readfile(record)))
+            vim.cmd.bwipeout()
+        end
+    end
+    vim.cmd.cd(fn.fnameescape(tmp))
+end
+
 local function test_index(other_record)
     run([[new "Look up passages"]])
     fn.writefile({ "", "## Findings", "", "External change" }, other_record, "a")
@@ -425,6 +492,7 @@ local function test()
     fn.mkdir(root .. "/src", "p")
     vim.cmd.cd(fn.fnameescape(outside))
     test_cli()
+    test_links()
     vim.cmd.cd(fn.fnameescape(root))
     run("init")
     local source = root .. "/src/test file.lua"

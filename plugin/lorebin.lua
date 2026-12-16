@@ -1,8 +1,20 @@
 if vim.g.loaded_lorebin then return end
 vim.g.loaded_lorebin = true
 
+local record = "*/.lorebin/records/*/RECORD.md"
+
+vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
+    pattern = record,
+    callback = function(event)
+        vim.keymap.set("n", "gf", require("lorebin.links").follow, {
+            buffer = event.buf,
+            desc = "Open a repository link or file under the cursor",
+        })
+    end,
+})
+
 vim.api.nvim_create_autocmd("BufWritePost", {
-    pattern = "*/.lorebin/records/*/RECORD.md",
+    pattern = record,
     callback = function(event)
         require("lorebin.project").sync_record(event.match)
     end,

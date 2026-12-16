@@ -82,11 +82,26 @@ k7mx or a slug. Use full IDs in lasting references. Project IDs begin with
 p- and suggestion IDs begin with s-. For another project, use PROJECT/ID
 or a pair of slugs such as docs/slow-start.
 Use :Lorebin edit ID to open a local record and :Lorebin ref ID to find
-citations in this checkout.
+citations in this checkout. See |lorebin-links| to follow repository links.
 
 Press <Tab> to complete commands, flags, types and IDs. With :Lorebin show,
 type p- or s- before <Tab> to complete project or suggestion IDs. In
 |quickfix| press <CR> to open a result. Press q to close a read-only report.
+
+                                                       *lorebin-links*
+In a RECORD.md file, place the cursor on a link destination and press |gf|. >
+    [Setup](/docs/guide.md#setup)
+    [Results](/data/results.csv)
+<
+The first link opens docs/guide.md at the Setup heading. If the heading is
+missing, the file stays open and Neovim shows a warning. The second link
+opens data/results.csv.
+
+The leading slash refers to the record's Git root, even if the Lorebin
+project is in a subdirectory. This works for records opened directly or
+with :Lorebin edit. The working directory and the Markdown stay unchanged.
+Relative attachments, plain paths and other buffers keep normal |gf| behavior.
+The mapping uses Neovim's bundled markdown and markdown_inline parsers.
 
                                                          *lorebin-new*
 Flags can precede or follow a title. Quote arguments that contain spaces. >
