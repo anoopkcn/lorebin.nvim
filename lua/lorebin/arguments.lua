@@ -159,6 +159,9 @@ function M.command(opts)
         request.root, path = project.locate(sub == "search" or sub == "show" or sub == "similar", root)
     end
     if sub == "suggestion" then request.sub = sub .. " " .. args[2] end
+    if sub == "why" and #args == 1 then
+        vim.list_extend(args, { "--file", "%", "--line", tostring(vim.fn.line(".")) })
+    end
     parse_options(request, path)
     local options = request.options
     if options["--stdin"] then

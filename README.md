@@ -60,8 +60,9 @@ Quote each argument that contains spaces. Single quotes, double quotes and backs
 
 The plugin uses the nearest `.lorebin/` above the current file, or the working directory for an unnamed buffer. Use `--root DIR` to select a checkout explicitly. `--json` opens the CLI's JSON response in a split.
 
-Neovim supplies file names and input in these ways.
+Neovim can supply the current file, line number or buffer contents.
 
+- Run [`:Lorebin why`](#trace-a-change) to trace the line under the cursor.
 - Use `%` as a file argument, as in `:Lorebin search --file %` or `:Lorebin edit slow-start --add-file %`.
 - Use `--stdin` to read the current buffer or a line range. For example, `:1,3Lorebin edit slow-start --append Findings --stdin` appends lines 1 through 3.
 - Use `-e` or `--edit` with `new`, `suggestion new` or `suggestion send` to draft the body in Neovim. Write the draft to submit it or discard it with `:bwipeout!`.
@@ -112,17 +113,19 @@ Use `:Lorebin project list` for registered projects and `:Lorebin project connec
 
 ## Trace a change
 
-Use `:Lorebin why` with a saved line, a commit or a set of Git changes. The line lookup also works without Git. Treat text matches as leads and check the cited records with `:Lorebin show ID`.
+Place the cursor on a line in a project file and run `:Lorebin why`. The plugin opens a read-only split with matching local records and Git history when available. Press `q` to return to the file.
 
-```vim
-:Lorebin why src/main.lua:23
-:Lorebin why --file % --line 23
-:Lorebin why HEAD
-:Lorebin why --diff
-:Lorebin why --staged
-```
+For example, with the cursor on line 23 of `src/main.lua`, `:Lorebin why` runs the equivalent of `lorebin why --file src/main.lua --line 23`. Lorebin reads the file on disk. Use `:write` first if you want the report to reflect unsaved edits.
 
-Use a commit hash in place of `HEAD` to inspect another commit. Use `--diff` for unstaged changes to tracked files and `--staged` for changes staged for the next commit.
+| Command | What it checks |
+|---|---|
+| `:Lorebin why --file % --line 23` | Line 23 of the current file, wherever the cursor is. |
+| `:Lorebin why src/main.lua:23` | Line 23 of a file relative to the project root. |
+| `:Lorebin why HEAD` | The latest commit on the current branch. Use a commit hash to inspect another commit. |
+| `:Lorebin why --diff` | Unstaged changes to tracked files. |
+| `:Lorebin why --staged` | Changes staged for the next commit. |
+
+Use `:Lorebin show ID` to check a cited record. See `:help lorebin-why` for the Neovim shortcut and `:Lorebin help why` for the CLI options.
 
 ## Record a check and decide what to retest
 
@@ -188,9 +191,7 @@ require("lorebin").setup({
 
 vim.keymap.set("n", "<leader>tl", "<Cmd>Lorebin list<CR>", { desc = "List open tasks" })
 vim.keymap.set("n", "<leader>ts", "<Cmd>Lorebin search --file %<CR>", { desc = "Search this file" })
-vim.keymap.set("n", "<leader>tw", function()
-    vim.cmd("Lorebin why --file % --line " .. vim.fn.line("."))
-end, { desc = "Explain this line" })
+vim.keymap.set("n", "<leader>tw", "<Cmd>Lorebin why<CR>", { desc = "Explain this line" })
 ```
 
 ## Run the tests

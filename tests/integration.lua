@@ -277,8 +277,11 @@ local function test_checks()
 end
 
 local function test_why(id)
+    api.nvim_win_set_cursor(0, { 1, 0 })
+    report("why", "src/test file.lua:1")
     api.nvim_win_set_cursor(0, { 2, 0 })
-    report("why --file % --line 2", "src/test file.lua:2")
+    local current = report("why", "src/test file.lua:2")
+    assert(current == report("why --file % --line 2", "src/test file.lua:2"))
     report('why --file "src/test file.lua" --line 1', "src/test file.lua:1")
     report('why "src/test file.lua:2" -n 1', "src/test file.lua:2")
     local function git(...)

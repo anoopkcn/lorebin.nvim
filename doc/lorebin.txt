@@ -46,8 +46,9 @@ to pass the remaining arguments literally. >
                      Use a record or suggestion's title and files.
 :Lorebin search [query] [flags]
                      Jump to ranked passages. See |lorebin-search|.
+:Lorebin why         Trace the line under the cursor. See |lorebin-why|.
 :Lorebin why {target} [flags]
-                     Trace a line, commit or Git changes. See |lorebin-why|.
+                     Trace a specific line, a commit or local Git changes.
 :Lorebin sync [ID ...]
                      Refresh the index and report the counts of changes.
 :Lorebin query {SQL}
@@ -187,20 +188,31 @@ buffers first and reloads them after conversion. A single conversion opens
 the task. Multiple conversions appear in quickfix.
 
                                                          *lorebin-why*
-Use :Lorebin why PATH:LINE to see Git history and matching passages
-in local records. Line lookup also works without Git. Text matches are
-leads to investigate. Read the cited records with :Lorebin show ID. >
+Place the cursor on a line in a project file and run :Lorebin why.
+The report shows matching local records and Git history when available.
+Press q to close the report. Use :Lorebin show ID to check a cited record.
+
+Neovim supplies the current file and cursor line. Lorebin reads the file
+on disk. Use |:write| first to include unsaved edits. With the cursor on
+line 23 of src/main.lua, these commands give the same report. >
+    :Lorebin why
+    :Lorebin why --file % --line 23
     :Lorebin why src/main.lua:23
+<
+Use a project-relative path to check another file. To limit the number
+of records or the passage size, give an explicit target. >
+    :Lorebin why src/main.lua:23 --limit 5 --max-bytes 4000
     :Lorebin why --file "src/test file.lua" --line 23
+<
+Use HEAD or a commit hash to compare a commit with its first parent.
+Use --diff for unstaged changes to tracked files and --staged for changes
+staged for the next commit. Both accept --tool and --dependency for
+recheck warnings. >
     :Lorebin why HEAD
     :Lorebin why --diff
     :Lorebin why --staged --tool zig=0.16
 <
-Use --file % for the current file. Use HEAD or a full or short commit hash
-to read a commit and compare it with its first parent. Use --diff to check
-unstaged changes to tracked files and --staged for the next commit.
-Both accept --tool and --dependency for recheck warnings. Use --limit N
-and --max-bytes N to limit the number of records and the passage size.
+Run :Lorebin help why for the CLI options. The CLI requires a target.
 
                                                       *lorebin-remove*
 Run :Lorebin remove ID --dry-run to preview a deletion. References in this
