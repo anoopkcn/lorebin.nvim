@@ -1,77 +1,107 @@
 *lorebin.txt*    Tasks, notes and decisions in Neovim
 
                                                              *lorebin*
-Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.10
-or later and the Lorebin 0.7.0 executable. Saving a RECORD.md file updates
+Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
+or later and the Lorebin 0.12.0 executable. Saving a RECORD.md file updates
 that record in the local index. See |lorebin-index|.
 
-Lorebin 0.7.0 cannot read dated IDs. Migrate project IDs, record directories,
-suggestions and links before upgrading. Each record needs a CREATED timestamp.
-The sync command only updates the index.
-
+Use the CLI arguments after :Lorebin. Quote multiword arguments with single
+or double quotes. Backslash escapes work without invoking a shell. Use --
+to pass the remaining arguments literally. >
+    :Lorebin new "Fix startup" --slug startup --file src/main.lua
+    :Lorebin edit startup --append Findings -m "The cache was empty."
+    :Lorebin edit startup --status closed
+    :Lorebin --root "../other project" list --json
+<
                                                               *:Lorebin*
+:Lorebin             Show the CLI command menu.
+:Lorebin help [command] [subcommand]
+                     Show CLI help. You can also append -h or --help to
+                     a command, as in :Lorebin suggestion send --help.
+:Lorebin version     Print the CLI version. Also accepts :Lorebin --version.
 :Lorebin init        Initialize the current working directory.
-:[range]Lorebin new [flags] [title]
-                     Create a record. An empty title opens a prompt.
-                     A range supplies the Markdown body. See |lorebin-new|.
-:Lorebin todo        Convert the TODO on the current saved line. Lorebin
-                     writes TASK(ID) to disk and opens the new record.
-:Lorebin find [query]
-                     Find a record by ID, slug or title pattern.
-                     Uppercase letters make the pattern case-sensitive.
-                     With no query, follow the ID on the line or list
-                     open tasks and current notes and decisions.
-:Lorebin goto [ID]   Open a record using the ID at the cursor, a TASK(ID)
-                     on this line or the current record.
-:Lorebin show [ID]   Read a summary in a split. Omit ID to use the record,
-                     project or suggestion at the cursor or the current
-                     record. A superseded record lists its replacements.
-                     Use :Lorebin show ID --full for the full text or
-                     --similar for related records.
-:Lorebin ref [ID]    List references in the current checkout.
-:Lorebin yank [ID]   Copy the current record ID or the ID on this line.
-:Lorebin list [flags]
-                     List open tasks and current notes and decisions,
-                     newest first. Use -a to include closed tasks and
-                     superseded records, -r for oldest first or --ready
-                     for unblocked tasks. See also |lorebin-suggestions|.
-:Lorebin similar [flags] {title}
+:Lorebin new {title} [flags]
+                     Create a record and open it. See |lorebin-new|.
+:Lorebin edit {ID} [flags]
+                     Open a record or update it. See |lorebin-edit|.
+:Lorebin todo [flags]
+                     Preview or convert TODO comments. See |lorebin-todo|.
+:Lorebin show {ID} [flags]
+                     Read a record, project or suggestion in a split.
+                     Use --brief for a short record summary or --full
+                     for the full text of a record or suggestion.
+                     See |lorebin-verification| for --evidence and --stale.
+:Lorebin ref {ID}    List references in the current checkout.
+:Lorebin list [flags]                                        *lorebin-list*
+:Lorebin ls [flags]  List open tasks, newest first. Use --current to include
+                     current notes and decisions or -a for all records.
+                     Use --type note or --type decision to browse one type.
+                     Use --ready for unblocked tasks. The --status filter
+                     applies only to tasks. Use --updated to sort by the
+                     last update and show the time, or -r for oldest first.
+                     See |lorebin-suggestions| for the combined inbox.
+:Lorebin similar {title} [flags]
                      Find related records and pending inbox suggestions.
-:Lorebin search [flags] [query]
+:Lorebin similar --id {ID} [flags]
+                     Use a record or suggestion's title and files.
+:Lorebin search [query] [flags]
                      Jump to ranked passages. See |lorebin-search|.
+:Lorebin why {target} [flags]
+                     Trace a line, commit or Git changes. See |lorebin-why|.
 :Lorebin sync [ID ...]
                      Refresh the index and report the counts of changes.
 :Lorebin query {SQL}
+:Lorebin query --stdin
                      Run one read-only statement on the existing local
                      index. See |lorebin-index|.
-:Lorebin close [ID]  Close a saved task. Omit ID inside its record folder.
-:Lorebin remove [ID] [--dry-run]
+:Lorebin remove {ID} [flags]
                      Preview or permanently delete a local record.
                      See |lorebin-remove|.
-:Lorebin doctor      Find broken links, cycles, invalid replacements and
-                     closed tasks with unfinished next steps.
+:Lorebin doctor      Find broken links, cycles, invalid replacements,
+                     competing decisions and unfinished next steps on
+                     closed tasks. Lists show the conflicting decision IDs.
 :Lorebin project [command]
                      Inspect or manage projects. See |lorebin-project|.
+:Lorebin suggestion {action} [arguments]
+                     Submit or review proposals. See |lorebin-suggestions|.
+:Lorebin skill [command] [flags]
+                     Manage the agent skill. See :Lorebin help skill.
 
+Use --root DIR to select a checkout. Otherwise the plugin looks for the
+nearest .lorebin/ above the current file. It uses the working directory
+for unnamed buffers. Use --json to read the CLI response in a split.
+
+Use % as a file argument for the current project file. With --stdin,
+Neovim supplies the current buffer or the specified line range. >
+    :1,3Lorebin new "Review startup" --stdin
+    :1,3Lorebin edit startup --append Findings --stdin
+    :1,3Lorebin query --stdin
+<
 Use a full 12-character ID such as k7mx4p9q2v8d, a unique prefix such as
 k7mx or a slug. Use full IDs in lasting references. Project IDs begin with
 p- and suggestion IDs begin with s-. For another project, use PROJECT/ID
 or a pair of slugs such as docs/slow-start.
-Use :Lorebin goto to open the record and :Lorebin ref to find citations
-in the current checkout.
+Use :Lorebin edit ID to open a local record and :Lorebin ref ID to find
+citations in this checkout.
 
 Press <Tab> to complete commands, flags, types and IDs. With :Lorebin show,
 type p- or s- before <Tab> to complete project or suggestion IDs. In
 |quickfix| press <CR> to open a result. Press q to close a read-only report.
 
                                                          *lorebin-new*
-Put flags before the title. Use -- before a title that starts with an
-option name. Enclose paths with spaces in quotes. >
-    :Lorebin new --type note --file % Check the cache
-    :Lorebin new --tag build --slug slow-start Investigate slow startup
-    :Lorebin new --file "src/test file.lua" -- --tag is slow
+Flags can precede or follow a title. Quote arguments that contain spaces. >
+    :Lorebin new "Check the cache" --type note --file %
+    :Lorebin new "Investigate slow startup" --tag build --slug slow-start
+    :Lorebin new --file "src/test file.lua" -- "--tag is slow"
 <
+--check              Check this checkout and the shared inbox. If Lorebin
+                     finds likely duplicates it saves nothing. Review the
+                     matches with :Lorebin show ID before retrying.
 --type TYPE          Choose task (default), note or decision.
+--message TEXT       Supply a Markdown body. Quote multiple words.
+--stdin              Read the body from a range or the current buffer.
+--edit               Draft the body in Neovim. Use :write to submit or
+                     :bwipeout! to discard it.
 --file PATH          Link a project-relative path. Use % for this file.
 --tag TAG            Add a label.
 --slug NAME          Give the record a short name.
@@ -80,13 +110,88 @@ option name. Enclose paths with spaces in quotes. >
 --origin PROJECT/ID  Record a contribution from another project.
 --supersedes ID      Replace a note or decision of the same type.
 
-For --inbox, --outbox and --resubmit see |lorebin-suggestions|.
+For proposals see |lorebin-suggestions|. For --verified and related options
+see |lorebin-verification|. The short flags -t, -f, -m and -n stand for
+--type, --file, --message and --limit. Use -e for --edit.
+
+                                                        *lorebin-edit*
+Use :Lorebin edit ID to open the Markdown file. A qualified ID must name
+the current project. Use --root DIR to edit a different checkout.
+Save any edits first. The plugin checks the loaded buffer, uses the
+current revision for the write and reloads the buffer on success. Use
+--revision HASH to require a specific revision. >
+    :Lorebin edit slow-start --add-file % --add-tag startup
+    :Lorebin edit slow-start --append Findings -m "The cache was empty."
+    :1,3Lorebin edit slow-start --replace "Next step" --stdin
+    :Lorebin edit slow-start --clear "Next step" --status closed
+<
+Use --title, --slug or --remove-slug to rename a record or change its slug.
+Use --status open to reopen a task. Add or remove a tag, file, source or
+dependency with --add-tag, --remove-tag, --add-file, --remove-file,
+--add-source, --remove-source, --add-dependency or --remove-dependency.
+
+Use --append or --replace with --message TEXT or --stdin. Both --replace
+and --clear affect subsections too.
+
+                                                *lorebin-verification*
+After running a check, use these flags with new or edit. >
+    :Lorebin edit slow-start --verified now --input % --dependency db=1
+    :Lorebin show slow-start --evidence --dependency db=2
+    :Lorebin show --stale --dependency db=2 --limit 5
+<
+--verified DATE      Record a date in YYYY-MM-DD format.
+--verified now       Record the UTC time, platform and available Git state.
+--tool NAME=VERSION  Record a tool version with --verified now.
+--dependency NAME=VERSION
+                     Record a dependency version with --verified now.
+--input PATH         Record an input file with --verified now. Use % for
+                     the current project file.
+
+Repeat --tool, --dependency and --input as needed. Supply current versions
+with --tool or --dependency when comparing conditions. Missing versions are
+unknown. Lorebin checks recorded inputs or associated files. It does not
+run the check again.
+
+:Lorebin show {ID} --evidence
+                     Compare one record's last check with its checkout.
+:Lorebin show --stale
+                     List records with changed conditions in this checkout.
+                     Use --since REV to require an input that differs from
+                     a Git revision or --limit N to cap the result count.
+
+                                                        *lorebin-todo*
+Preview recognized TODO comments in quickfix. Add --apply to create tasks
+and replace the markers with TASK(ID) on disk. Without --file, --apply
+covers the entire project. >
+    :Lorebin todo
+    :Lorebin todo --file % --line 23
+    :Lorebin todo --file % --line 23 --apply
+<
+Use --line or --revision HASH with --file. The plugin checks affected
+buffers first and reloads them after conversion. A single conversion opens
+the task. Multiple conversions appear in quickfix.
+
+                                                         *lorebin-why*
+Use :Lorebin why PATH:LINE to see Git history and matching passages
+in local records. Line lookup also works without Git. Text matches are
+leads to investigate. Read the cited records with :Lorebin show ID. >
+    :Lorebin why src/main.lua:23
+    :Lorebin why --file "src/test file.lua" --line 23
+    :Lorebin why HEAD
+    :Lorebin why --diff
+    :Lorebin why --staged --tool zig=0.16
+<
+Use --file % for the current file. Use HEAD or a full or short commit hash
+to read a commit and compare it with its first parent. Use --diff to check
+unstaged changes to tracked files and --staged for the next commit.
+Both accept --tool and --dependency for recheck warnings. Use --limit N
+and --max-bytes N to limit the number of records and the passage size.
 
                                                       *lorebin-remove*
-Run :Lorebin remove ID --dry-run to preview a deletion. Omit ID inside the
-record folder. References in the current checkout and attachments in the
-record directory block removal and appear in |quickfix|. Check other
-projects and checkouts separately.
+Run :Lorebin remove ID --dry-run to preview a deletion. References in this
+checkout and attachments in the record directory block removal and appear
+in |quickfix|. Check other projects and checkouts separately. Use
+--revision HASH to require a specific revision.
 
 :Lorebin remove ID checks the record again and asks you to confirm its
 full ID and title. Cancel is the default. Removal stops if the buffer has
@@ -94,13 +199,17 @@ unsaved edits or the file changes on disk during confirmation. After
 deletion, the plugin closes the record buffer.
 
                                                       *lorebin-search*
-Search lists ranked passages and shows why each record matched. With no
-query or --file, it matches the current file. Put flags before the query.
-Use -- before literal text that starts with an option name. >
-    :Lorebin search --local slow startup
-    :Lorebin search --connected --depth 2 startup
-    :Lorebin search --file % startup
+Search lists ranked passages and shows why each record matched.
+Supply a query, a file or both. >
+    :Lorebin search "slow startup" --local
+    :Lorebin search startup --brief
+    :Lorebin search startup --connected --depth 2
+    :Lorebin search --file %
+    :Lorebin search -- --json
 <
+--brief              Show IDs and titles in quickfix. Open a record at
+                     line one. Use --limit to change the default of five
+                     records. Omit --max-bytes in this view.
 --file PATH          Match this project-relative path. When combined with
                      text, results can match either the path or the text.
 --local              Search only this checkout.
@@ -121,8 +230,9 @@ Matches on superseded notes and decisions lead to current replacements.
 Use :Lorebin list --all to find earlier records.
 
                                                        *lorebin-index*
-Lorebin sets CREATED when it creates a record. Keep the original timestamp
-when editing.
+Keep the original CREATED timestamp. The CLI maintains UPDATED when editing
+a record. If UPDATED is missing, Lorebin uses CREATED. Saving Markdown
+directly leaves the timestamps as written.
 
 Lists and searches read each checkout's index. When you save a file at
 .lorebin/records/ID/RECORD.md, the plugin runs lorebin sync ID in that
@@ -132,12 +242,17 @@ If sync fails, Neovim reports the error and the file stays saved.
 After an external edit, run :Lorebin sync with the full record IDs. Omit
 the IDs to check the whole checkout after a merge or branch switch.
 Wait for the report before querying. Queries show tab-separated results. >
-    :Lorebin query SELECT kind, count(*) FROM records GROUP BY kind
+    :Lorebin query "SELECT kind, count(*) FROM records GROUP BY kind"
 <
                                                      *lorebin-project*
 :Lorebin project                    Show the current checkout and project ID.
 :Lorebin show PROJECT               Show another registered checkout.
 :Lorebin project list               List registered checkouts.
+:Lorebin project discover DIR       Register projects in or below DIR.
+:Lorebin project prefer DIR         Select the checkout for external reads.
+:Lorebin project forget DIR         Remove a checkout from the registry.
+:Lorebin project upgrade            Assign a missing project ID.
+:Lorebin project fork               Assign an independent project ID.
 :Lorebin project connections        Show suggested and enabled connections.
 :Lorebin project connect ID         Enable a connection from this checkout.
 :Lorebin project disconnect ID      Disable a connection.
@@ -147,38 +262,66 @@ Wait for the report before querying. Queries show tab-separated results. >
 Use a project slug or a full project ID beginning with p-.
 
                                                  *lorebin-suggestions*
-:Lorebin new --inbox [title]
+:Lorebin suggestion new {title} [flags]
                      Propose a local task or use --type note for a note.
-:[range]Lorebin new --outbox PROJECT --source ID [title]
-                     Send the selected lines to a connected project.
-                     Both a range and a local source ID are required.
-:Lorebin list --inbox
-                     List suggestions awaiting review.
-:Lorebin list --outbox
-                     List suggestions sent to other projects.
+                     Use --check to look for duplicates first.
+:Lorebin suggestion send {PROJECT} {title} --source {ID} [flags]
+                     Send a proposal to a directly connected project.
+                     Supply a local source ID and a body with --message,
+                     --stdin or --edit.
+:Lorebin suggestion list [flags]
+                     List active inbox items and all sent proposals.
+                     From marks incoming proposals and To marks sent ones.
+                     Local proposals appear once.
 :Lorebin show ID --full
-                     Read a suggestion and its evidence. Use --history
-                     to read its review history.
-:Lorebin accept ID   Accept the proposal and open the resulting record.
-:Lorebin dismiss ID [--message text]
+                     Read a suggestion and its evidence.
+:Lorebin suggestion history ID
+                     Read the exchange in order.
+:Lorebin suggestion edit ID [flags]
+                     Change local labels with --add-tag, --remove-tag,
+                     --slug or --remove-slug.
+:Lorebin suggestion review ID [flags]
+                     Save a private review in the receiving project.
+:Lorebin suggestion request ID [flags]
+                     Ask the sender for changes.
+:Lorebin suggestion reply ID [flags]
+                     Send a follow-up to the recipient.
+:Lorebin suggestion accept ID
+                     Accept the proposal and open the resulting record.
+:Lorebin suggestion dismiss ID [--message text]
                      Decline a proposal. The sender can read the reason.
-:Lorebin withdraw ID [--message text]
+:Lorebin suggestion withdraw ID [--message text]
                      Retract a pending proposal sent to another project.
 
-Use --all or --status STATE with either list to include past suggestions.
-The states are pending, accepting, accepted, dismissed and withdrawn.
-Use new with --resubmit to propose a dismissed suggestion again.
+Use suggestion list --all to include completed incoming items. Use --status
+to filter both directions by pending, accepting, accepted, dismissed or
+withdrawn. Use --resubmit with new or send to retry a dismissed proposal.
+
+Use --message TEXT or --stdin with review, request and reply. Use
+--reviewer NAME to identify the reviewer. Review and reply also accept
+--section NAME. >
+    :Lorebin suggestion new "Check startup" --type note
+    :1,3Lorebin suggestion send docs "Check startup" --source ID --stdin
+    :Lorebin suggestion review ID -m "Confirmed locally." --section Tests
+<
+
+Before accepting, check :Lorebin similar --id ID and the checkout's policy
+with :Lorebin project acceptance. To add evidence to an existing task or
+note, review the proposed addition and use the revision from the preview. >
+    :Lorebin suggestion accept ID --into RECORD --preview
+    :Lorebin suggestion accept ID --into RECORD --revision HASH
+<
+Save edits to the target first. The record keeps its status. Private
+reviews stay in the receiving project.
 
                                                         *lorebin-setup*
 Setup is optional. The defaults are shown below. >
     require("lorebin").setup({
         lorebin_cmd = "lorebin",
         open_cmd = "split",
-        register = "+",
     })
 <
 Use an absolute executable path if lorebin is outside Neovim's PATH.
-The open_cmd option also accepts "vsplit", "edit" and "tabedit". For
-systems without a clipboard provider, use a named register such as "a".
+The open_cmd option also accepts "vsplit", "edit" and "tabedit".
 
  vim:tw=78:ts=8:noet:ft=help:norl:

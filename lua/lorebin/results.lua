@@ -1,4 +1,5 @@
 local cli = require("lorebin.cli")
+local project = require("lorebin.project")
 local M = {}
 
 local function quickfix(root, title, items, omitted)
@@ -21,25 +22,27 @@ local function item(root, path, line, text)
     return { filename = vim.fs.joinpath(root, path), lnum = line, text = text }
 end
 
-function M.records(root, title, list)
+function M.records(root, title, list, updated)
     local items = {}
     for _, record in ipairs(list) do
         local label = record.type == "task" and record.status or record.type
-        items[#items + 1] = item(root, record.path, 1, ("[%s] %s"):format(label, record.title))
+        local text = ("[%s] %s"):format(label, record.title)
+        if updated then text = (record.updated or record.created) .. "  " .. text end
+        if type(record.conflicts_with) == "string" then text = text .. "  Conflicts with " .. record.conflicts_with end
+        items[#items + 1] = item(root, record.path, 1, text)
     end
     quickfix(root, title, items)
 end
 
-function M.locations(root, args)
-    cli.run(root, args, function(hits)
-        local items = {}
-        for _, hit in ipairs(hits) do
-            local text = hit.text or hit.reason
-            if type(hit.target) == "string" then text = text .. " " .. hit.target end
-            items[#items + 1] = item(root, hit.path, hit.line, text)
-        end
-        quickfix(root, table.concat(args, " "), items)
-    end)
+function M.locations(root, args, hits)
+    local items = {}
+    for _, hit in ipairs(hits) do
+        local text = hit.text or hit.reason
+        if type(hit.target) == "string" then text = text .. " " .. hit.target end
+        if args[1] == "todo" and type(hit.id) == "string" then text = hit.id .. "  " .. text end
+        items[#items + 1] = item(root, hit.path, hit.line, text)
+    end
+    quickfix(root, table.concat(args, " "), items)
 end
 
 function M.show_removal_blockers(root, report)
@@ -56,9 +59,26 @@ function M.show_removal_blockers(root, report)
     return true
 end
 
-function M.search(root, args, title, query)
+local function brief(root, title, matches)
+    local items, checkouts = {}, {}
+    for _, match in ipairs(matches) do
+        local checkout, id = root, match.id
+        if type(match.project) == "string" then
+            id = match.project .. "/" .. id
+            if not checkouts[match.project] then
+                checkouts[match.project] = cli.run(root, { "show", match.project }).path
+            end
+            checkout = checkouts[match.project]
+        end
+        items[#items + 1] = item(checkout, project.record_path(match.id), 1, id .. "  " .. match.title)
+    end
+    quickfix(root, title, items)
+end
+
+function M.search(root, args, title, query, titles_only)
     query = query:lower()
     cli.run(root, args, function(result)
+        if titles_only then return brief(root, title, result.matches) end
         local items = {}
         for _, match in ipairs(result.matches) do
             local checkout = match.project and match.project.root or root
@@ -82,16 +102,20 @@ function M.search(root, args, title, query)
     end)
 end
 
-function M.report(root, args)
-    cli.run(root, args, function(text)
-        if text == "" then return vim.notify("lorebin: No results for " .. table.concat(args, " ")) end
-        vim.cmd("new")
-        vim.b.lorebin_root = root
-        vim.bo.buftype, vim.bo.bufhidden, vim.bo.swapfile = "nofile", "wipe", false
-        vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(text:gsub("\n$", ""), "\n", { plain = true }))
-        vim.bo.filetype, vim.bo.modifiable = "text", false
-        vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = true, desc = "Close Lorebin report" })
-    end, { plain = true })
+function M.display(root, text, json)
+    vim.cmd("new")
+    vim.b.lorebin_root = root
+    vim.bo.buftype, vim.bo.bufhidden, vim.bo.swapfile = "nofile", "wipe", false
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(text:gsub("\n$", ""), "\n", { plain = true }))
+    vim.bo.filetype, vim.bo.modifiable = json and "json" or "text", false
+    vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = true, desc = "Close Lorebin report" })
+end
+
+function M.report(request)
+    cli.run(request.root, request.args, function(text, raw)
+        if text == "" then return vim.notify("lorebin: No results for " .. table.concat(request.args, " ")) end
+        M.display(request.root, raw or text, request.json)
+    end, { plain = not request.json, stdin = request.stdin })
 end
 
 return M

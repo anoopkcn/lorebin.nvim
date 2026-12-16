@@ -3,13 +3,12 @@ local cli = require("lorebin.cli")
 local project = require("lorebin.project")
 local results = require("lorebin.results")
 local M = {}
-local defaults = { lorebin_cmd = "lorebin", open_cmd = "split", register = "+" }
-local config = defaults
+local open_cmd = "split"
 
---- Override the executable, record window command and yank register.
 function M.setup(opts)
-    config = vim.tbl_extend("force", defaults, opts or {})
-    cli.executable = config.lorebin_cmd
+    opts = opts or {}
+    cli.executable = opts.lorebin_cmd or "lorebin"
+    open_cmd = opts.open_cmd or "split"
 end
 
 local function info(message)
@@ -24,204 +23,170 @@ local function open(root, path)
             return
         end
     end
-    vim.cmd(config.open_cmd .. " " .. vim.fn.fnameescape(filename))
+    vim.cmd(open_cmd .. " " .. vim.fn.fnameescape(filename))
 end
 
-local function list(root, args)
-    cli.run(root, args, function(result)
-        results.records(root, table.concat(args, " "), result)
-    end)
-end
-
-local function new(root, path, rest, opts)
-    local args, options, title = arguments.parse("new", rest, path)
-    local kind = options["--type"] or "task"
-    local body
-    if (opts.range or 0) > 0 then
-        body = table.concat(vim.api.nvim_buf_get_lines(0, opts.line1 - 1, opts.line2, false), "\n") .. "\n"
-        table.insert(args, "--stdin")
-    elseif options["--outbox"] then
-        error("Select the lines to send as the body before using --outbox.", 0)
+local function local_record(root, id)
+    local owner = id:match("^([^/]+)/")
+    if owner then
+        local here = cli.run(root, { "project" })
+        if owner ~= here.id and owner ~= here.slug then error("Supply a local record ID.", 0) end
     end
-    local function create(value)
-        value = vim.trim(value or "")
-        if value == "" then return end
-        local record = cli.run(root, vim.list_extend(args, { "--", value }), nil, { stdin = body })
-        if record.path then return open(root, record.path) end
-        info("Suggestion " .. record.id .. " is " .. record.status)
-    end
-    if title ~= "" then return create(title) end
-    vim.ui.input({ prompt = "New " .. kind .. " title: " }, function(value)
-        local ok, err = pcall(create, value)
-        if not ok then vim.notify("lorebin: " .. err, vim.log.levels.ERROR) end
-    end)
+    local result = cli.run(root, { "show", "--full", "--", id })
+    if not result.record then error("No record for " .. id, 0) end
+    return result.record
 end
 
-local function todo(root, path)
-    if not path then error("Open a saved source file to convert a TODO.", 0) end
-    local buf = vim.api.nvim_get_current_buf()
-    local line = vim.api.nvim_win_get_cursor(0)[1]
-    -- A file named --apply must never turn the preview into a write.
-    local args = { "todo", "--file", "./" .. path, "--line", tostring(line) }
-    local preview = cli.run(root, args)[1]
-    if not preview then error("No recognized TODO on this saved line.", 0) end
-    project.check_buffer(buf, vim.fn.readfile(vim.api.nvim_buf_get_name(buf)))
-    vim.list_extend(args, { "--apply", "--revision", preview.revision })
-    local hit = cli.run(root, args)[1]
+local function edit(request)
+    local root, args, options = request.root, request.args, request.options
+    if #request.values ~= 1 then error("Use :Lorebin edit ID [flags].", 0) end
+    local record = local_record(root, request.values[1])
+    if options["--revision"] and options["--revision"] ~= record.revision then
+        error("Revision changed. Read the record again before updating it.", 0)
+    end
+    if not next(options) or (options["--revision"] and vim.tbl_count(options) == 1) then
+        return open(root, record.path)
+    end
+    local buf = project.checked_buffer(root, record.path)
+    if not options["--revision"] then
+        table.insert(args, 2, "--revision")
+        table.insert(args, 3, record.revision)
+    end
+    local updated, raw = cli.run(root, args, nil, { stdin = request.stdin })
     project.reload(buf)
-    open(root, ".lorebin/records/" .. hit.id .. "/RECORD.md")
+    if request.json then return results.display(root, raw, true) end
+    info("Updated " .. updated.id)
 end
 
-local function find(root, query)
-    if query == "" then
-        query = project.at_cursor()
-        if not query then return list(root, { "list" }) end
+local function remove(request)
+    local root, args = request.root, request.args
+    local dry_run = request.options["--dry-run"]
+    if not dry_run then table.insert(args, 2, "--dry-run") end
+    local preview, raw = cli.run(root, args)
+    if request.json and (dry_run or #preview.references > 0 or #preview.attachments > 0) then
+        return results.display(root, raw, true)
     end
-    local checkout, id = project.resolve(root, query)
-    if id ~= query then return open(checkout, cli.run(checkout, { "show", "--", id }).record.path) end
-    local all = cli.run(root, { "list", "-a", "-r" })
-    local matches = vim.tbl_filter(function(record)
-        return record.slug == query or vim.startswith(record.id, query)
-    end, all)
-    if #matches == 0 then
-        local case = query:gsub("\\.", ""):match("%u") and "\\C" or "\\c"
-        local ok, regex = pcall(vim.regex, case .. query)
-        if not ok then error("Invalid title pattern " .. query, 0) end
-        matches = vim.tbl_filter(function(record) return regex:match_str(record.title) ~= nil end, all)
-    end
-    if #matches == 1 then return open(root, matches[1].path) end
-    results.records(root, "find " .. query, matches)
-end
-
-local function search(root, path, rest)
-    local args, options, query = arguments.parse("search", rest, path)
-    if query ~= "" then
-        vim.list_extend(args, { "--", query })
-    elseif not options["--file"] then
-        if not path then error("Supply a query or open a project file.", 0) end
-        vim.list_extend(args, { "--file", path })
-    end
-    results.search(root, args, "search " .. (rest ~= "" and rest or path), query)
-end
-
-local function record_buffer(filename)
-    local buf = vim.fn.bufnr(filename)
-    if buf == -1 then return -1 end
-    local name = vim.api.nvim_buf_get_name(buf)
-    if name == filename then return buf end
-    local path = vim.uv.fs_realpath(filename)
-    if path and vim.uv.fs_realpath(name) == path then return buf end
-    return -1
-end
-
-local function close(root, record, text)
-    local buf = record_buffer(vim.fs.joinpath(root, record.path))
-    local lines = vim.split(text:gsub("\r\n", "\n"):gsub("\n$", ""), "\n", { plain = true })
-    project.check_buffer(buf, lines)
-    cli.run(root, { "edit", record.id, "--status", "closed", "--revision", record.revision })
-    project.reload(buf)
-    info("Closed " .. record.id)
-end
-
-local function remove(root, path, args)
-    local id, dry_run
-    for i = 2, #args do
-        local arg = args[i]
-        if arg == "--dry-run" and not dry_run then
-            dry_run = true
-        elseif not id and arg:match("^[a-z0-9][a-z0-9%-]*$") then
-            id = arg
-        else
-            error("Use :Lorebin remove [local ID] [--dry-run]", 0)
-        end
-    end
-    id = id or project.owner(path)
-    if not id then error("Supply a local record ID or open a record first.", 0) end
-    local preview = cli.run(root, { "remove", "--dry-run", "--", id })
     if results.show_removal_blockers(root, preview) then return end
     local label = preview.id .. "  " .. preview.title
     if dry_run then return info("Would remove " .. label .. "\nRevision: " .. preview.revision) end
 
-    local filename = vim.fs.joinpath(root, ".lorebin", "records", preview.id, "RECORD.md")
-    local buf = record_buffer(filename)
-    if buf ~= -1 then project.check_buffer(buf, vim.fn.readfile(filename)) end
+    local buf = project.checked_buffer(root, project.record_path(preview.id))
     if vim.fn.confirm("Permanently remove " .. label .. "?", "&Cancel\n&Remove", 1) ~= 2 then return end
-    local result = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
+    local result, output = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
+    if result.removed and buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
+    if request.json then return results.display(root, output, true) end
     if not result.removed then return results.show_removal_blockers(root, result) end
-    if buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
     info("Removed " .. label)
 end
 
-local function review(root, sub, rest)
-    local id, message = rest:match("^(%S+)%s+%-%-message%s+(.+)$")
-    local args = message and { sub, "--message", message, "--", id } or { sub, "--", rest }
-    local result = cli.run(root, args)
-    if sub == "accept" then
-        return open(root, ".lorebin/records/" .. result.record_id .. "/RECORD.md")
+local function apply_todos(request)
+    local root, args = request.root, request.args
+    local preview = vim.list_extend({}, args)
+    table.remove(preview, vim.fn.index(preview, "--apply") + 1)
+    local hits = cli.run(root, preview)
+    local buffers = {}
+    for _, hit in ipairs(hits) do
+        if not buffers[hit.path] then buffers[hit.path] = project.checked_buffer(root, hit.path) end
     end
-    info("Suggestion " .. result.id .. " is " .. result.status)
+    if request.options["--file"] and not request.options["--revision"] and hits[1] then
+        table.insert(args, 2, "--revision")
+        table.insert(args, 3, hits[1].revision)
+    end
+    local applied, raw = cli.run(root, args)
+    for _, buf in pairs(buffers) do project.reload(buf) end
+    if request.json then return results.display(root, raw, true) end
+    if #applied == 1 then return open(root, project.record_path(applied[1].id)) end
+    results.locations(root, args, applied)
+end
+
+local function save(request)
+    local root, options = request.root, request.options
+    local buf
+    if request.sub == "suggestion accept" and options["--into"] then
+        buf = project.checked_buffer(root, local_record(root, options["--into"]).path)
+    end
+    local item, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
+    if buf then project.reload(buf) end
+    if request.json then
+        results.display(root, raw, true)
+        return not item.duplicates
+    end
+    if item.duplicates then
+        local lines = { "Possible duplicates. Nothing saved. Review with :Lorebin show ID." }
+        for _, match in ipairs(item.duplicates) do
+            table.insert(lines, match.id .. "  " .. match.title)
+        end
+        vim.notify("lorebin: " .. table.concat(lines, "\n"), vim.log.levels.WARN)
+        return false
+    end
+    if request.sub == "init" then return info("Initialized " .. root .. "/.lorebin") end
+    if request.sub == "new" then return open(root, item.path) end
+    if request.sub == "suggestion accept" then return open(root, project.record_path(item.record_id)) end
+    info("Suggestion " .. item.id .. " is " .. item.status)
+end
+
+local function draft(request)
+    if request.options["--message"] then error("Choose one body input.", 0) end
+    if request.sub == "suggestion send" then
+        if #request.values ~= 2 or not request.options["--source"] then
+            error("Use :Lorebin suggestion send PROJECT TITLE --source ID --edit.", 0)
+        end
+    elseif #request.values ~= 1 then
+        error("Supply one title for :Lorebin " .. request.sub .. ".", 0)
+    end
+    request.args[vim.fn.index(request.args, "--edit") + 1] = "--stdin"
+    vim.cmd("new")
+    local buf = vim.api.nvim_get_current_buf()
+    vim.api.nvim_buf_set_name(buf, "lorebin://draft/" .. buf)
+    vim.bo.buftype, vim.bo.bufhidden, vim.bo.swapfile = "acwrite", "hide", false
+    vim.bo.filetype = "markdown"
+    vim.b.lorebin_root = request.root
+    vim.api.nvim_create_autocmd("BufWriteCmd", {
+        buffer = buf,
+        callback = function()
+            request.stdin = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
+            local ok, saved = pcall(save, request)
+            if not ok then return vim.notify("lorebin: " .. saved, vim.log.levels.ERROR) end
+            if saved ~= false then vim.api.nvim_buf_delete(buf, { force = true }) end
+        end,
+    })
 end
 
 local function execute(opts)
-    local sub, rest = arguments.command(opts)
-    if sub == "init" then
-        local cwd = vim.fn.getcwd()
-        cli.run(cwd, { "init" })
-        return info("Initialized " .. cwd .. "/.lorebin")
+    local request = arguments.command(opts)
+    local root, args, sub = request.root, request.args, request.sub
+    if request.report then return results.report(request) end
+    if sub == "edit" then return edit(request) end
+    if sub == "remove" then return remove(request) end
+    if sub == "todo" and request.options["--apply"] then return apply_todos(request) end
+    if sub == "suggestion list" or sub == "suggestion history"
+        or (sub == "suggestion accept" and request.options["--preview"]) then
+        return results.report(request)
     end
-
-    if sub == "project" and vim.tbl_contains({ "list", "discover", "forget", "prefer" }, opts.fargs[2]) then
-        return results.report(nil, opts.fargs)
+    if sub == "new" or sub == "suggestion new" or sub == "suggestion send" then
+        if request.options["--edit"] then return draft(request) end
     end
-    local root, path = project.locate(sub == "search" or sub == "show")
-    if sub == "project" or (sub == "show" and rest ~= "") then return results.report(root, opts.fargs) end
-    if sub == "list" then
-        local args, options, extra = arguments.parse(sub, rest, path)
-        if extra ~= "" then error("Unexpected list argument " .. extra, 0) end
-        if options["--inbox"] or options["--outbox"] then return results.report(root, args) end
-        return list(root, args)
+    if sub == "init" or sub == "new" or vim.startswith(sub, "suggestion ") then return save(request) end
+    if request.json then return results.report(request) end
+    if sub == "list" or sub == "ls" then
+        return cli.run(root, args, function(records)
+            results.records(root, table.concat(args, " "), records, request.options["--updated"])
+        end)
     end
-    if sub == "similar" then
-        local args, _, title = arguments.parse(sub, rest, path)
-        return results.report(root, vim.list_extend(args, { "--", title }))
+    if sub == "search" then
+        return results.search(root, args, table.concat(args, " "), request.values[1] or "", request.options["--brief"])
     end
-    if sub == "accept" or sub == "dismiss" or sub == "withdraw" then return review(root, sub, rest) end
-    if sub == "new" then return new(root, path, rest, opts) end
-    if sub == "remove" then return remove(root, path, opts.fargs) end
-    if sub == "todo" then return todo(root, path) end
-    if sub == "find" then return find(root, rest) end
-    if sub == "search" then return search(root, path, rest) end
-    if sub == "doctor" then return results.locations(root, { "doctor" }) end
+    if sub == "ref" or sub == "doctor" or sub == "todo" then
+        return cli.run(root, args, function(hits) results.locations(root, args, hits) end)
+    end
     if sub == "sync" then
-        return cli.run(root, opts.fargs, function(counts)
+        return cli.run(root, args, function(counts)
             info(("%d added, %d updated, %d removed."):format(counts.added, counts.updated, counts.removed))
         end)
     end
-    if sub == "query" then
-        if rest == "" then error("Supply one read-only SQL statement.", 0) end
-        return results.report(root, { "query", "--", rest })
-    end
-
-    local id = rest ~= "" and rest or nil
-    if not id and (sub == "close" or sub == "yank") then id = project.owner(path) end
-    if not id and sub ~= "close" then id = project.at_cursor(sub == "show") or project.owner(path) end
-    if not id then error("Supply a record ID or open a record first.", 0) end
-    if sub == "show" then return results.report(root, { "show", "--", id }) end
-    if sub == "ref" then return results.locations(root, { "ref", "--", id }) end
-    if sub == "close" and id:find("/") then error("Close tasks in their own checkout.", 0) end
-    local checkout, record_id, project_id = project.resolve(root, id)
-    local result = cli.run(checkout, { "show", "--full", "--", record_id })
-    if not result.record then error("No record for " .. id, 0) end
-    if sub == "close" then return close(checkout, result.record, result.text) end
-    if sub == "yank" then
-        local full = project_id and project_id .. "/" .. result.record.id or result.record.id
-        vim.fn.setreg(config.register, full)
-        return info("Copied " .. full .. " to register " .. config.register)
-    end
-    open(checkout, result.record.path)
+    return results.report(request)
 end
 
---- Dispatch a :Lorebin invocation, reporting command failures without a traceback.
 function M.command(opts)
     local ok, err = pcall(execute, opts)
     if not ok then vim.notify("lorebin: " .. err, vim.log.levels.ERROR) end
