@@ -1,10 +1,9 @@
 # Open GitHub repository links and section anchors with gf in Lorebin records
 
-- TYPE: task
+- TYPE: work
 - STATUS: CLOSED
 - CREATED: 2026-12-16T19:55:09.402Z
 - UPDATED: 2026-12-16T20:00:34.949Z
-- ORIGIN: p-v7kbfb0561rgjj0a/zs7s55b7xd4h
 - SUGGESTION: s-mhfz4ky1qxh6
 - FILES: plugin/lorebin.lua
 - FILES: lua/lorebin/links.lua
