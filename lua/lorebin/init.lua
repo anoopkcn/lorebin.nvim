@@ -29,17 +29,17 @@ end
 local function local_record(root, id)
     local owner = id:match("^([^/]+)/")
     if owner then
-        local here = cli.run(root, { "project" })
+        local here = cli.run(root, { "project", "show" })
         if owner ~= here.id and owner ~= here.slug then error("Supply a local record ID.", 0) end
     end
     local result = cli.run(root, { "show", "--full", "--", id })
-    if not result.record then error("No record for " .. id, 0) end
+    if type(result.record) ~= "table" then error("No record for " .. id, 0) end
     return result.record
 end
 
 local function edit(request)
     local root, args, options = request.root, request.args, request.options
-    if #request.values ~= 1 then error("Use :Lorebin edit ID [flags].", 0) end
+    if #request.values ~= 1 then error("Use :Lorebin " .. request.sub .. " ID [flags].", 0) end
     local record = local_record(root, request.values[1])
     if options["--revision"] and options["--revision"] ~= record.revision then
         error("Revision changed. Read the record again before updating it.", 0)
@@ -49,19 +49,19 @@ local function edit(request)
     end
     local buf = project.checked_buffer(root, record.path)
     if not options["--revision"] then
-        table.insert(args, 2, "--revision")
-        table.insert(args, 3, record.revision)
+        table.insert(args, 3, "--revision")
+        table.insert(args, 4, record.revision)
     end
     local updated, raw = cli.run(root, args, nil, { stdin = request.stdin })
     project.reload(buf)
     if request.json then return results.display(root, raw, true) end
-    info("Updated " .. updated.id)
+    info((options["--draft"] and "Saved draft " or "Updated ") .. updated.id)
 end
 
 local function remove(request)
     local root, args = request.root, request.args
     local dry_run = request.options["--dry-run"]
-    if not dry_run then table.insert(args, 2, "--dry-run") end
+    if not dry_run then table.insert(args, 3, "--dry-run") end
     local preview, raw = cli.run(root, args)
     if request.json and (dry_run or #preview.references > 0 or #preview.attachments > 0) then
         return results.display(root, raw, true)
@@ -72,39 +72,29 @@ local function remove(request)
 
     local buf = project.checked_buffer(root, project.record_path(preview.id))
     if vim.fn.confirm("Permanently remove " .. label .. "?", "&Cancel\n&Remove", 1) ~= 2 then return end
-    local result, output = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
+    local result, output = cli.run(root, { "record", "remove", "--revision", preview.revision, "--", preview.id })
     if result.removed and buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
     if request.json then return results.display(root, output, true) end
     if not result.removed then return results.show_removal_blockers(root, result) end
     info("Removed " .. label)
 end
 
-local function apply_todos(request)
-    local root, args = request.root, request.args
-    local preview = vim.list_extend({}, args)
-    table.remove(preview, vim.fn.index(preview, "--apply") + 1)
-    local hits = cli.run(root, preview)
-    local buffers = {}
-    for _, hit in ipairs(hits) do
-        if not buffers[hit.path] then buffers[hit.path] = project.checked_buffer(root, hit.path) end
-    end
-    if request.options["--file"] and not request.options["--revision"] and hits[1] then
-        table.insert(args, 2, "--revision")
-        table.insert(args, 3, hits[1].revision)
-    end
-    local applied, raw = cli.run(root, args)
-    for _, buf in pairs(buffers) do project.reload(buf) end
-    if request.json then return results.display(root, raw, true) end
-    if #applied == 1 then return open(root, project.record_path(applied[1].id)) end
-    results.locations(root, args, applied)
+local rewrites = { ["proposal accept"] = true, ["work finish"] = true, ["work reopen"] = true, ["draft submit"] = true }
+
+local function target(request)
+    local id = request.values[1]
+    if request.sub == "proposal accept" then id = request.options["--into"] end
+    if not rewrites[request.sub] or not id then return end
+    local ok, item = pcall(cli.run, request.root, { "show", "--", id })
+    if not ok then return end
+    if type(item.record) == "table" then return item.record.path end
+    if type(item.target) == "string" then return project.record_path(item.target) end
 end
 
 local function save(request)
-    local root, options = request.root, request.options
-    local buf
-    if request.sub == "suggestion accept" and options["--into"] then
-        buf = project.checked_buffer(root, local_record(root, options["--into"]).path)
-    end
+    local root = request.root
+    local path = target(request)
+    local buf = path and project.checked_buffer(root, path)
     local item, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
     if buf then project.reload(buf) end
     if request.json then
@@ -120,19 +110,26 @@ local function save(request)
         return false
     end
     if request.sub == "init" then return info("Initialized " .. root .. "/.lorebin") end
-    if request.sub == "new" then return open(root, item.path) end
-    if request.sub == "suggestion accept" then return open(root, project.record_path(item.record_id)) end
-    info("Suggestion " .. item.id .. " is " .. item.status)
+    if item.empty == true then return info("No task is ready to claim.") end
+    local attempt = item.attempt
+    if type(attempt) == "table" then
+        if type(item.record) == "table" then open(root, item.record.path) end
+        project.relock(root, attempt.task)
+        return info(("Claim %s on %s is %s"):format(attempt.id, attempt.task, attempt.status))
+    end
+    if type(item.path) == "string" then return open(root, item.path) end
+    if type(item.record_id) == "string" then return open(root, project.record_path(item.record_id)) end
+    if type(item.status) == "string" then return info("Proposal " .. item.id .. " is " .. item.status) end
+    info((request.sub == "draft discard" and "Discarded " or "Saved ") .. item.id)
 end
+
+local drafted = { remember = 1, ["work add"] = 1, ["work report"] = 1, ["work finish"] = 1, ["proposal send"] = 2 }
 
 local function draft(request)
     if request.options["--message"] then error("Choose one body input.", 0) end
-    if request.sub == "suggestion send" then
-        if #request.values ~= 2 or not request.options["--source"] then
-            error("Use :Lorebin suggestion send PROJECT TITLE --source ID --edit.", 0)
-        end
-    elseif #request.values ~= 1 then
-        error("Supply one title for :Lorebin " .. request.sub .. ".", 0)
+    local sourced = request.sub ~= "proposal send" or request.options["--source"]
+    if #request.values ~= drafted[request.sub] or not sourced then
+        error("Invalid arguments. Run :Lorebin help " .. request.sub .. " for usage.", 0)
     end
     request.args[vim.fn.index(request.args, "--edit") + 1] = "--stdin"
     vim.cmd("new")
@@ -152,37 +149,35 @@ local function draft(request)
     })
 end
 
+local writes = { "init", "remember", "work add", "work claim", "work renew", "work report", "work release",
+    "work finish", "work reopen", "proposal send", "proposal edit", "proposal review", "proposal request",
+    "proposal reply", "proposal accept", "proposal dismiss", "proposal withdraw", "draft edit", "draft submit",
+    "draft discard" }
+
 local function execute(opts)
     local request = arguments.command(opts)
-    local root, args, sub = request.root, request.args, request.sub
+    local root, args, sub, options = request.root, request.args, request.sub, request.options
     if request.report then return results.report(request) end
-    if sub == "edit" then return edit(request) end
-    if sub == "remove" then return remove(request) end
-    if sub == "todo" and request.options["--apply"] then return apply_todos(request) end
-    if sub == "suggestion list" or sub == "suggestion history"
-        or (sub == "suggestion accept" and request.options["--preview"]) then
-        return results.report(request)
+    if sub == "record edit" or (sub == "record verify" and options["--now"]) then return edit(request) end
+    if sub == "record remove" then return remove(request) end
+    if vim.tbl_contains(writes, sub) and not options["--preview"] then
+        if drafted[sub] and options["--edit"] then return draft(request) end
+        return save(request)
     end
-    if sub == "new" or sub == "suggestion new" or sub == "suggestion send" then
-        if request.options["--edit"] then return draft(request) end
-    end
-    if sub == "init" or sub == "new" or vim.startswith(sub, "suggestion ") then return save(request) end
     if request.json then return results.report(request) end
-    if sub == "list" or sub == "ls" then
-        return cli.run(root, args, function(records)
-            results.records(root, table.concat(args, " "), records, request.options["--updated"])
+    if sub == "record list" or sub == "work list" then
+        return cli.run(root, args, function(records, _, response)
+            results.records(root, table.concat(args, " "), records, options["--updated"], response.attempts)
         end)
     end
-    if sub == "search" then
-        return results.search(root, args, table.concat(args, " "), request.values[1] or "", request.options["--brief"])
+    if sub == "search" and not options["--similar"] then
+        return results.search(root, args, table.concat(args, " "), request.values[1] or "", options["--brief"])
     end
-    if sub == "ref" or sub == "doctor" or sub == "todo" then
+    if sub == "ref" or sub == "doctor" then
         return cli.run(root, args, function(hits) results.locations(root, args, hits) end)
     end
     if sub == "sync" then
-        return cli.run(root, args, function(counts)
-            info(("%d added, %d updated, %d removed."):format(counts.added, counts.updated, counts.removed))
-        end)
+        return cli.run(root, args, function(text) info(vim.trim(text)) end, { plain = true })
     end
     return results.report(request)
 end

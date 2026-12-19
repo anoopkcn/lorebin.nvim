@@ -1,9 +1,10 @@
 local M = { executable = "lorebin" }
 
 local function decode(result, args, plain)
-    local issues = result.code == 2 and (args[1] == "doctor" or args[1] == "remove")
+    local command = table.concat(args, " ", 1, math.min(2, #args))
+    local issues = result.code == 2 and (args[1] == "doctor" or command == "record remove")
         or result.code == 4 and args[1] == "skill"
-    local check = result.code == 4 and (args[1] == "new" or (args[1] == "suggestion" and args[2] == "new"))
+    local check = result.code == 4 and (args[1] == "remember" or command == "work add")
     local message = vim.trim(result.stderr or "")
     if result.code ~= 0 and (result.stdout == "" or not (issues or check)) then
         error(message ~= "" and message or "lorebin exited with code " .. result.code, 0)
@@ -15,7 +16,7 @@ local function decode(result, args, plain)
         error("Unsupported Lorebin JSON response. Check the CLI version.", 0)
     end
     if check and not response.result.duplicates then error("Lorebin reported a conflict.", 0) end
-    return response.result, result.stdout
+    return response.result, result.stdout, response
 end
 
 function M.run(root, args, callback, opts)

@@ -10,6 +10,7 @@ vim.api.nvim_create_autocmd({ "BufReadPost", "BufNewFile" }, {
             buffer = event.buf,
             desc = "Open a repository link or file under the cursor",
         })
+        require("lorebin.project").protect(event.buf)
     end,
 })
 
@@ -29,5 +30,5 @@ end, {
     complete = function(...)
         return require("lorebin").complete(...)
     end,
-    desc = "Create, find and update Lorebin records",
+    desc = "Save, find and update Lorebin records and work",
 })

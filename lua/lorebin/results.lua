@@ -22,12 +22,15 @@ local function item(root, path, line, text)
     return { filename = vim.fs.joinpath(root, path), lnum = line, text = text }
 end
 
-function M.records(root, title, list, updated)
-    local items = {}
+function M.records(root, title, list, updated, attempts)
+    local items, claims = {}, {}
+    for _, attempt in ipairs(type(attempts) == "table" and attempts or {}) do claims[attempt.task] = attempt end
     for _, record in ipairs(list) do
-        local label = record.type == "task" and record.status or record.type
+        local label = type(record.status) == "string" and record.status:lower() or record.type
         local text = ("[%s] %s"):format(label, record.title)
         if updated then text = (record.updated or record.created) .. "  " .. text end
+        local claim = claims[record.id]
+        if claim then text = ("%s  Claimed as %s by %s"):format(text, claim.id, claim.actor) end
         if type(record.conflicts_with) == "string" then text = text .. "  Conflicts with " .. record.conflicts_with end
         items[#items + 1] = item(root, record.path, 1, text)
     end
@@ -39,7 +42,6 @@ function M.locations(root, args, hits)
     for _, hit in ipairs(hits) do
         local text = hit.text or hit.reason
         if type(hit.target) == "string" then text = text .. " " .. hit.target end
-        if args[1] == "todo" and type(hit.id) == "string" then text = hit.id .. "  " .. text end
         items[#items + 1] = item(root, hit.path, hit.line, text)
     end
     quickfix(root, table.concat(args, " "), items)

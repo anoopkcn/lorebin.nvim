@@ -27,27 +27,62 @@ function M.locate(optional, explicit)
     return root, file and vim.startswith(name, prefix) and name:sub(#prefix + 1) or nil
 end
 
+local function joined(root)
+    return vim.uv.fs_stat(vim.fs.joinpath(root, ".lorebin", "state", "joined")) ~= nil
+end
+
+function M.protect(buf)
+    local root, id = vim.api.nvim_buf_get_name(buf):match("^(.*/)" .. record_dir)
+    if not root then return end
+    local locked = joined(root)
+    if not locked and vim.tbl_contains(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "- STATUS: OPEN") then
+        local ok, _, _, response = pcall(cli.run, root, { "work", "list" })
+        local attempts = ok and response.attempts
+        for _, attempt in ipairs(type(attempts) == "table" and attempts or {}) do
+            locked = locked or attempt.task == id
+        end
+    end
+    if locked then
+        vim.bo[buf].modifiable = false
+    elseif vim.b[buf].lorebin_locked then
+        vim.bo[buf].modifiable = true
+    end
+    vim.b[buf].lorebin_locked = locked
+end
+
 function M.sync_record(path)
     local root, id = path:match("^(.*/)" .. record_dir .. "RECORD%.md$")
-    if not id then return end
+    if not id or joined(root) then return end
     local ok, err = pcall(cli.run, root, { "sync", id })
     if not ok then vim.notify("lorebin: Saved " .. id .. " but sync failed. " .. err, vim.log.levels.ERROR) end
 end
 
---- Refuse CLI writes when the loaded copy is protected or differs from disk.
-function M.checked_buffer(root, path)
+local function buffer(root, path)
     local filename = vim.fs.joinpath(root, path)
     local buf = vim.fn.bufnr(filename)
-    if buf == -1 then return -1 end
+    if buf == -1 then return -1, filename end
     local name = vim.api.nvim_buf_get_name(buf)
     if name ~= filename then
         local real = vim.uv.fs_realpath(filename)
-        if not real or vim.uv.fs_realpath(name) ~= real then return -1 end
+        if not real or vim.uv.fs_realpath(name) ~= real then return -1, filename end
     end
-    if not vim.api.nvim_buf_is_loaded(buf) then return buf end
+    return buf, filename
+end
+
+function M.relock(root, id)
+    local buf = buffer(root, M.record_path(id))
+    if buf ~= -1 then M.protect(buf) end
+end
+
+--- Refuse CLI writes when the loaded copy is protected or differs from disk.
+function M.checked_buffer(root, path)
+    local buf, filename = buffer(root, path)
+    if buf == -1 or not vim.api.nvim_buf_is_loaded(buf) then return buf end
     local options = vim.bo[buf]
     if options.modified then error("Save your changes before updating this file.", 0) end
-    if options.readonly or not options.modifiable then error("This buffer is read-only.", 0) end
+    if not vim.b[buf].lorebin_locked and (options.readonly or not options.modifiable) then
+        error("This buffer is read-only.", 0)
+    end
     local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
     if not vim.deep_equal(lines, vim.fn.readfile(filename)) then
         error("File changed on disk. Reload it before continuing.", 0)
