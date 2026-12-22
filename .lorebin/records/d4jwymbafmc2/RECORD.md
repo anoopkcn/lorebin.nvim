@@ -1,6 +1,6 @@
 # Open GitHub repository links and section anchors with gf in Lorebin records
 
-- TYPE: work
+- TYPE: task
 - STATUS: CLOSED
 - CREATED: 2026-12-16T19:55:09.402Z
 - UPDATED: 2026-12-16T20:00:34.949Z
