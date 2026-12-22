@@ -22,7 +22,7 @@ function M.locate(optional, explicit)
     end
     local root = explicit or vim.fs.root(start, ".lorebin")
     if not root and optional then return vim.fs.root(vim.fn.getcwd(), ".lorebin") end
-    if not root then error("No .lorebin directory found from " .. start .. ". Run :Lorebin init at the project root.", 0) end
+    if not root then error("No .lorebin directory found from " .. start .. ". Run :Lorebin project --init at the project root.", 0) end
     local prefix = vim.endswith(root, "/") and root or root .. "/"
     return root, file and vim.startswith(name, prefix) and name:sub(#prefix + 1) or nil
 end
@@ -31,17 +31,23 @@ local function joined(root)
     return vim.uv.fs_stat(vim.fs.joinpath(root, ".lorebin", "state", "joined")) ~= nil
 end
 
+local function reserved(root, id)
+    local ok, _, _, response = pcall(cli.run, root, { "list", "--type", "task" })
+    if not ok then return false end
+    for _, attempt in ipairs(response.attempts) do
+        if attempt.task == id then return true end
+    end
+    for _, item in ipairs(response.workflows) do
+        if item.id == id then return item.workflow.phase == "submitted" or item.workflow.phase == "review" end
+    end
+    return false
+end
+
 function M.protect(buf)
     local root, id = vim.api.nvim_buf_get_name(buf):match("^(.*/)" .. record_dir)
     if not root then return end
-    local locked = joined(root)
-    if not locked and vim.tbl_contains(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "- STATUS: OPEN") then
-        local ok, _, _, response = pcall(cli.run, root, { "work", "list" })
-        local attempts = ok and response.attempts
-        for _, attempt in ipairs(type(attempts) == "table" and attempts or {}) do
-            locked = locked or attempt.task == id
-        end
-    end
+    local open = vim.tbl_contains(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "- STATUS: OPEN")
+    local locked = joined(root) or (open and reserved(root, id))
     if locked then
         vim.bo[buf].modifiable = false
     elseif vim.b[buf].lorebin_locked then

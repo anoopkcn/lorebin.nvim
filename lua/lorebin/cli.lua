@@ -1,10 +1,9 @@
 local M = { executable = "lorebin" }
 
 local function decode(result, args, plain)
-    local command = table.concat(args, " ", 1, math.min(2, #args))
-    local issues = result.code == 2 and (args[1] == "doctor" or command == "record remove")
+    local issues = result.code == 2 and (args[1] == "doctor" or args[1] == "remove")
         or result.code == 4 and args[1] == "skill"
-    local check = result.code == 4 and (args[1] == "remember" or command == "work add")
+    local check = result.code == 4 and args[1] == "add"
     local message = vim.trim(result.stderr or "")
     if result.code ~= 0 and (result.stdout == "" or not (issues or check)) then
         error(message ~= "" and message or "lorebin exited with code " .. result.code, 0)

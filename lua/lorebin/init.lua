@@ -26,42 +26,93 @@ local function open(root, path)
     vim.cmd(open_cmd .. " " .. vim.fn.fnameescape(filename))
 end
 
-local function local_record(root, id)
+local function local_item(root, id)
     local owner = id:match("^([^/]+)/")
     if owner then
-        local here = cli.run(root, { "project", "show" })
+        local here = cli.run(root, { "project" })
         if owner ~= here.id and owner ~= here.slug then error("Supply a local record ID.", 0) end
     end
-    local result = cli.run(root, { "show", "--full", "--", id })
-    if type(result.record) ~= "table" then error("No record for " .. id, 0) end
-    return result.record
+    return cli.run(root, { "show", "--full", "--", id })
+end
+
+local function local_record(root, id)
+    local item = local_item(root, id)
+    if type(item.record) ~= "table" then error("No record for " .. id, 0) end
+    return item.record
+end
+
+local function check_revision(request, record)
+    local revision = request.options["--revision"]
+    if revision and revision ~= record.revision then
+        error("Revision changed. Read the record again before updating it.", 0)
+    end
+end
+
+local function revise(request, record, describe)
+    local root, args, options = request.root, request.args, request.options
+    check_revision(request, record)
+    local buf = options["--dry-run"] and -1 or project.checked_buffer(root, record.path)
+    if not options["--revision"] then
+        table.insert(args, 2, "--revision")
+        table.insert(args, 3, record.revision)
+    end
+    local updated, raw = cli.run(root, args, nil, { stdin = request.stdin })
+    if buf ~= -1 then project.reload(buf) end
+    if request.json then return results.display(root, raw, true) end
+    info(describe(updated))
 end
 
 local function edit(request)
-    local root, args, options = request.root, request.args, request.options
-    if #request.values ~= 1 then error("Use :Lorebin " .. request.sub .. " ID [flags].", 0) end
-    local record = local_record(root, request.values[1])
-    if options["--revision"] and options["--revision"] ~= record.revision then
-        error("Revision changed. Read the record again before updating it.", 0)
+    local root, options = request.root, request.options
+    if #request.values ~= 1 then error("Use :Lorebin edit ID [flags].", 0) end
+    local item = local_item(root, request.values[1])
+    if type(item.record) ~= "table" then
+        if not next(options) then error("Supply --title, --message or --stdin to edit " .. item.id .. ".", 0) end
+        local updated, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
+        if request.json then return results.display(root, raw, true) end
+        return info("Updated " .. updated.id)
     end
     if not next(options) or (options["--revision"] and vim.tbl_count(options) == 1) then
-        return open(root, record.path)
+        check_revision(request, item.record)
+        return open(root, item.record.path)
     end
-    local buf = project.checked_buffer(root, record.path)
-    if not options["--revision"] then
-        table.insert(args, 3, "--revision")
-        table.insert(args, 4, record.revision)
+    revise(request, item.record, function(updated)
+        return (options["--draft"] and "Saved draft " or "Updated ") .. updated.id
+    end)
+end
+
+local function link(request)
+    if #request.values ~= 2 and #request.values ~= 3 then
+        error("Use :Lorebin " .. request.sub .. " SOURCE [VERB] TARGET.", 0)
     end
-    local updated, raw = cli.run(root, args, nil, { stdin = request.stdin })
-    project.reload(buf)
-    if request.json then return results.display(root, raw, true) end
-    info((options["--draft"] and "Saved draft " or "Updated ") .. updated.id)
+    revise(request, local_record(request.root, request.values[1]), function(result)
+        local action = request.sub
+        local label = result.already_linked and "Already linked" or result.dry_run and "Would " .. action
+            or action == "link" and "Linked" or "Unlinked"
+        return ("%s: %s %s %s"):format(label, result.source, result.relation, result.target)
+    end)
+end
+
+local timeline_actions = { ["--verify"] = "Verified", ["--plan"] = "Planned", ["--start"] = "Started",
+    ["--complete"] = "Completed", ["--cancel"] = "Cancelled" }
+
+local function timeline_action(options)
+    for flag, label in pairs(timeline_actions) do
+        if options[flag] then return label end
+    end
+end
+
+local function timeline(request)
+    if #request.values ~= 1 then error("Use :Lorebin timeline ID [flags].", 0) end
+    revise(request, local_record(request.root, request.values[1]), function(result)
+        return timeline_action(request.options) .. " " .. result.id
+    end)
 end
 
 local function remove(request)
     local root, args = request.root, request.args
     local dry_run = request.options["--dry-run"]
-    if not dry_run then table.insert(args, 3, "--dry-run") end
+    if not dry_run then table.insert(args, 2, "--dry-run") end
     local preview, raw = cli.run(root, args)
     if request.json and (dry_run or #preview.references > 0 or #preview.attachments > 0) then
         return results.display(root, raw, true)
@@ -72,24 +123,27 @@ local function remove(request)
 
     local buf = project.checked_buffer(root, project.record_path(preview.id))
     if vim.fn.confirm("Permanently remove " .. label .. "?", "&Cancel\n&Remove", 1) ~= 2 then return end
-    local result, output = cli.run(root, { "record", "remove", "--revision", preview.revision, "--", preview.id })
+    local result, output = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
     if result.removed and buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
     if request.json then return results.display(root, output, true) end
     if not result.removed then return results.show_removal_blockers(root, result) end
     info("Removed " .. label)
 end
 
-local rewrites = { ["proposal accept"] = true, ["work finish"] = true, ["work reopen"] = true, ["draft submit"] = true }
-
 local function target(request)
-    local id = request.values[1]
-    if request.sub == "proposal accept" then id = request.options["--into"] end
-    if not rewrites[request.sub] or not id then return end
+    local sub, options = request.sub, request.options
+    local id = options["--into"] or request.values[1]
+    local rewrites = sub == "accept" or sub == "finish" or sub == "reopen" or options["--submit"]
+        or (sub == "review" and options["--request"])
+    if not rewrites or not id then return end
     local ok, item = pcall(cli.run, request.root, { "show", "--", id })
     if not ok then return end
     if type(item.record) == "table" then return item.record.path end
     if type(item.target) == "string" then return project.record_path(item.target) end
+    if type(item.record_id) == "string" then return project.record_path(item.record_id) end
 end
+
+local phases = { finish = "submitted for review", review = "returned for changes" }
 
 local function save(request)
     local root = request.root
@@ -109,7 +163,7 @@ local function save(request)
         vim.notify("lorebin: " .. table.concat(lines, "\n"), vim.log.levels.WARN)
         return false
     end
-    if request.sub == "init" then return info("Initialized " .. root .. "/.lorebin") end
+    if request.options["--init"] then return info("Initialized " .. root .. "/.lorebin") end
     if item.empty == true then return info("No task is ready to claim.") end
     local attempt = item.attempt
     if type(attempt) == "table" then
@@ -117,19 +171,23 @@ local function save(request)
         project.relock(root, attempt.task)
         return info(("Claim %s on %s is %s"):format(attempt.id, attempt.task, attempt.status))
     end
-    if type(item.path) == "string" then return open(root, item.path) end
+    if type(item.path) == "string" then
+        open(root, item.path)
+        local phase = item.status == "OPEN" and phases[request.sub]
+        if phase then info(item.id .. " is " .. phase) end
+        return
+    end
     if type(item.record_id) == "string" then return open(root, project.record_path(item.record_id)) end
-    if type(item.status) == "string" then return info("Proposal " .. item.id .. " is " .. item.status) end
-    info((request.sub == "draft discard" and "Discarded " or "Saved ") .. item.id)
+    if type(item.status) == "string" then return info("Suggestion " .. item.id .. " is " .. item.status) end
+    info((request.options["--discard"] and "Discarded " or "Saved ") .. item.id)
 end
 
-local drafted = { remember = 1, ["work add"] = 1, ["work report"] = 1, ["work finish"] = 1, ["proposal send"] = 2 }
+local composed = { "add", "report", "finish" }
 
-local function draft(request)
+local function compose(request)
     if request.options["--message"] then error("Choose one body input.", 0) end
-    local sourced = request.sub ~= "proposal send" or request.options["--source"]
-    if #request.values ~= drafted[request.sub] or not sourced then
-        error("Invalid arguments. Run :Lorebin help " .. request.sub .. " for usage.", 0)
+    if #request.values ~= 1 or (request.options["--to"] and not request.options["--source"]) then
+        error("Invalid arguments. Run :Lorebin " .. request.sub .. " --help for usage.", 0)
     end
     request.args[vim.fn.index(request.args, "--edit") + 1] = "--stdin"
     vim.cmd("new")
@@ -149,31 +207,50 @@ local function draft(request)
     })
 end
 
-local writes = { "init", "remember", "work add", "work claim", "work renew", "work report", "work release",
-    "work finish", "work reopen", "proposal send", "proposal edit", "proposal review", "proposal request",
-    "proposal reply", "proposal accept", "proposal dismiss", "proposal withdraw", "draft edit", "draft submit",
-    "draft discard" }
+local function writes(request)
+    local sub, options = request.sub, request.options
+    if sub == "accept" then return not options["--preview"] and not options["--automatic"] end
+    if sub == "review" then return options["--message"] or options["--stdin"] end
+    if sub == "project" then return options["--init"] end
+    return vim.tbl_contains({ "add", "claim", "report", "finish", "reopen", "dismiss", "draft" }, sub)
+end
+
+local function lists_files(options)
+    if options["--drafts"] or options["--inbox"] or options["--outbox"] then return false end
+    return options["--records"] or options["--ready"] or options["--mine"] or options["--blocked"]
+        or (options["--type"] == "task" and not options["--needs-me"])
+end
+
+local function recalls_passages(options)
+    for _, flag in ipairs({ "--similar", "--line", "--subject", "--context", "--run" }) do
+        if options[flag] then return false end
+    end
+    return true
+end
 
 local function execute(opts)
     local request = arguments.command(opts)
     local root, args, sub, options = request.root, request.args, request.sub, request.options
     if request.report then return results.report(request) end
-    if sub == "record edit" or (sub == "record verify" and options["--now"]) then return edit(request) end
-    if sub == "record remove" then return remove(request) end
-    if vim.tbl_contains(writes, sub) and not options["--preview"] then
-        if drafted[sub] and options["--edit"] then return draft(request) end
+    if sub == "edit" then return edit(request) end
+    if sub == "link" or sub == "unlink" then return link(request) end
+    if sub == "timeline" and timeline_action(options) then return timeline(request) end
+    if sub == "remove" then return remove(request) end
+    if writes(request) then
+        if options["--edit"] and vim.tbl_contains(composed, sub) then return compose(request) end
         return save(request)
     end
     if request.json then return results.report(request) end
-    if sub == "record list" or sub == "work list" then
+    local title = table.concat(args, " ")
+    if sub == "list" and lists_files(options) then
         return cli.run(root, args, function(records, _, response)
-            results.records(root, table.concat(args, " "), records, options["--updated"], response.attempts)
+            results.records(root, title, records, options["--updated"], response)
         end)
     end
-    if sub == "search" and not options["--similar"] then
-        return results.search(root, args, table.concat(args, " "), request.values[1] or "", options["--brief"])
+    if sub == "recall" and recalls_passages(options) then
+        return results.recall(root, args, title, request.values[1] or "", options["--titles"])
     end
-    if sub == "ref" or sub == "doctor" then
+    if options["--references"] or (sub == "doctor" and not options["--stale"]) then
         return cli.run(root, args, function(hits) results.locations(root, args, hits) end)
     end
     if sub == "sync" then

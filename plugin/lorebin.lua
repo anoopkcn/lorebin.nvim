@@ -30,5 +30,5 @@ end, {
     complete = function(...)
         return require("lorebin").complete(...)
     end,
-    desc = "Save, find and update Lorebin records and work",
+    desc = "Save, find and update Lorebin memories and tasks",
 })
