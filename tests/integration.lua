@@ -643,6 +643,43 @@ local function test_remove(task, id)
     vim.cmd("bwipeout!")
 end
 
+local function test_follow()
+    local dir = tmp .. "/follow"
+    fn.mkdir(dir, "p")
+    shell("--root", dir, "project", "--init")
+    local first = shell("--root", dir, "add", "First task")
+    local second = shell("--root", dir, "add", "Second task", "--message", "See " .. first)
+    local proposal = shell("--root", dir, "add", "Suggested fact", "--type", "fact", "--inbox", "--message", "Details")
+    local function press(command, pattern, column)
+        local before = api.nvim_get_current_buf()
+        run('--root "' .. dir .. '" ' .. command)
+        assert(vim.wait(4000, function() return api.nvim_get_current_buf() ~= before end), vim.inspect(messages))
+        local listing = api.nvim_get_current_buf()
+        local row = fn.search(pattern, "cw")
+        assert(row > 0, pattern)
+        fn.cursor(row, column or fn.col("$"))
+        api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+        return listing
+    end
+    local function close(listing)
+        vim.cmd("bwipeout!")
+        if api.nvim_buf_is_valid(listing) then vim.cmd("bwipeout! " .. listing) end
+    end
+    for _, id in ipairs({ first, second }) do
+        local listing = press("list", id)
+        assert(vim.endswith(api.nvim_buf_get_name(0), "/" .. id .. "/RECORD.md"), api.nvim_buf_get_name(0))
+        assert(vim.bo.modifiable and api.nvim_buf_is_valid(listing))
+        close(listing)
+    end
+    local listing = press("list", proposal)
+    assert(vim.wait(4000, function() return api.nvim_get_current_buf() ~= listing end), vim.inspect(messages))
+    assert(table.concat(lines(), "\n"):find("Details", 1, true))
+    close(listing)
+    listing = press("show " .. second, "^Second task")
+    assert(api.nvim_get_current_buf() == listing)
+    vim.cmd("bwipeout!")
+end
+
 local function test_shared()
     local host, guest = tmp .. "/host", tmp .. "/guest"
     fn.mkdir(host, "p")
@@ -767,6 +804,7 @@ local function test()
     vim.cmd.edit(fn.fnameescape(source))
     test_review(id)
     test_timeline_and_links()
+    test_follow()
     test_shared()
     require("lorebin").setup({ lorebin_cmd = "/nonexistent/lorebin" })
     vim.cmd.edit(fn.fnameescape(task))

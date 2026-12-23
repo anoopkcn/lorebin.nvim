@@ -65,7 +65,7 @@ The leading slash refers to the Git root even when the Lorebin project is in a s
 
 ## Enter commands
 
-Run `:Lorebin` to see the CLI menu and `:Lorebin --help --all` for every option. Use `:Lorebin add --help` or `:Lorebin doctor --stale --help` for one command. Press `Tab` to complete commands, flags, types and IDs. Press `Enter` in quickfix to open a result and `q` to close a report.
+Run `:Lorebin` to see the CLI menu and `:Lorebin --help --all` for every option. Use `:Lorebin add --help` or `:Lorebin doctor --stale --help` for one command. Press `Tab` to complete commands, flags, types and IDs. Press `Enter` in quickfix or on a line of a report to open the record. In a report, `Enter` on a suggestion, draft, claim or record from another project shows it in a split, and `q` closes the report.
 
 Quote each argument that contains spaces. Single quotes, double quotes and backslash escapes work without running a shell. Flags can precede or follow positional arguments. Use `--` before literal values that start with a dash.
 

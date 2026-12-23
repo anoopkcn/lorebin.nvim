@@ -272,6 +272,26 @@ local function execute(opts)
     return results.report(request)
 end
 
+local function item_at_cursor(root)
+    local line, column = vim.api.nvim_get_current_line(), vim.fn.col(".")
+    local first
+    for start, word, stop in line:gmatch("()([%w/-]+)()") do
+        if project.is_record(root, word) or project.is_reference(word) then
+            if column >= start and column < stop then return word end
+            first = first or word
+        end
+    end
+    return first
+end
+
+function M.follow()
+    local root = vim.b.lorebin_root
+    local id = root and item_at_cursor(root)
+    if not id then return vim.cmd("normal! \r") end
+    if project.is_record(root, id) then return open(root, project.record_path(id)) end
+    results.report({ root = root, args = { "show", id } })
+end
+
 function M.command(opts)
     local ok, err = pcall(execute, opts)
     if not ok then vim.notify("lorebin: " .. err, vim.log.levels.ERROR) end

@@ -110,7 +110,9 @@ See |lorebin-links| to follow repository links.
 
 Press <Tab> to complete commands, flags, types and IDs. With :Lorebin show,
 type p-, s-, d- or a- before <Tab> to complete project, suggestion, draft or
-claim IDs. In |quickfix| press <CR> to open a result. Press q to close a
+claim IDs. In |quickfix| or on a line of a report, press <CR> to open the
+record. In a report, <CR> on a suggestion, draft, claim or record from
+another project shows it in a split. Press q to close a
 read-only report.
 
                                                        *lorebin-links*

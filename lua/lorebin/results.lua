@@ -171,6 +171,9 @@ function M.display(root, text, json)
     vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.split(text:gsub("\n$", ""), "\n", { plain = true }))
     vim.bo.filetype, vim.bo.modifiable = json and "json" or "text", false
     vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = true, desc = "Close Lorebin report" })
+    vim.keymap.set("n", "<CR>", function() require("lorebin").follow() end, {
+        buffer = true, desc = "Open the Lorebin item on this line",
+    })
 end
 
 function M.report(request)

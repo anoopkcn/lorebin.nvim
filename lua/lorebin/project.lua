@@ -4,6 +4,14 @@ local id_char = "[0-9a-hjkmnp-tv-z]"
 local id_pattern = id_char:rep(12)
 local record_dir = "%.lorebin/records/(" .. id_pattern .. ")/"
 
+function M.is_record(root, id)
+    return id:match("^" .. id_pattern .. "$") ~= nil and vim.uv.fs_stat(vim.fs.joinpath(root, M.record_path(id))) ~= nil
+end
+
+function M.is_reference(id)
+    return id:match("^[sda]%-" .. id_pattern .. "$") ~= nil or id:match("^[%w-]+/" .. id_pattern .. "$") ~= nil
+end
+
 function M.record_path(id)
     return vim.fs.joinpath(".lorebin", "records", id, "RECORD.md")
 end
