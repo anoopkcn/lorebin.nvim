@@ -93,8 +93,8 @@ Put --agent NAME and --request-id KEY after the command. The plugin ignores
 
 The plugin accepts the CLI's short flags -a, -b, -f, -h, -m, -n, -r, -t and
 -v for --append, --brief, --file, --help, --message, --limit, --reverse,
---type and --version. It also accepts -e for --edit. In earlier plugin
-versions, -a meant --all.
+--type and --version. In earlier plugin versions, -a meant --all and -e
+meant --edit.
 
 Use % as a file argument for the current project file. With --stdin,
 Neovim supplies the current buffer or the specified line range. >

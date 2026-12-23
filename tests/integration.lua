@@ -84,6 +84,20 @@ local function noted(pattern)
     error(pattern .. ": " .. vim.inspect(messages))
 end
 
+local function test_matches_cli()
+    local help = shell("--help", "--all")
+    local usage = assert(help:match("^(.-)\nShared options:"))
+    local short = assert(help:match("\nShort flags:\n(.-)\n\n"))
+    local commands, aliases = {}, {}
+    for name in usage:gmatch("\n  (%l+)") do commands[name] = true end
+    for flag, long in short:gmatch("(%-%l)%s+(%-%-[%l-]+)") do aliases[flag] = long end
+    local supported = {}
+    for _, name in ipairs(require("lorebin.arguments").commands) do supported[name] = true end
+    assert(vim.deep_equal(supported, commands), vim.inspect({ plugin = supported, cli = commands }))
+    local plugin_aliases = require("lorebin.arguments").aliases
+    assert(vim.deep_equal(plugin_aliases, aliases), vim.inspect({ plugin = plugin_aliases, cli = aliases }))
+end
+
 local function test_cli()
     report("", "lorebin <command>")
     report("--version", "lorebin 0.17.3")
@@ -126,7 +140,7 @@ local function test_cli()
     api.nvim_buf_set_lines(0, 0, -1, false, { "SELECT title FROM records", "WHERE slug = 'cache'" })
     report(root_arg .. " query --stdin", "New name", "1,2")
     vim.cmd("bwipeout!")
-    run(root_arg .. ' add --type fact "Body editor" -e --slug body')
+    run(root_arg .. ' add --type fact "Body editor" --edit --slug body')
     assert(vim.bo.buftype == "acwrite" and vim.bo.filetype == "markdown")
     api.nvim_set_current_line("Content from the draft")
     vim.cmd.write()
@@ -724,6 +738,7 @@ local function test()
     local outside = tmp
     fn.mkdir(root .. "/src", "p")
     vim.cmd.cd(fn.fnameescape(outside))
+    test_matches_cli()
     test_cli()
     test_links()
     vim.cmd.cd(fn.fnameescape(root))

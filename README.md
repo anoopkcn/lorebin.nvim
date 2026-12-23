@@ -81,14 +81,14 @@ The plugin uses the nearest `.lorebin/` above the current file, or the working d
 
 Put `--agent NAME` and `--request-id KEY` after the command, as in `:Lorebin claim --agent pat`. The plugin ignores `--quiet`. `:Lorebin serve` runs the host in a terminal split, and `:Lorebin completion zsh` shows the completion script for your shell.
 
-The plugin accepts the CLI's short flags `-a`, `-b`, `-f`, `-h`, `-m`, `-n`, `-r`, `-t` and `-v` for `--append`, `--brief`, `--file`, `--help`, `--message`, `--limit`, `--reverse`, `--type` and `--version`. It also accepts `-e` for `--edit`. In earlier plugin versions, `-a` meant `--all`.
+The plugin accepts the CLI's short flags `-a`, `-b`, `-f`, `-h`, `-m`, `-n`, `-r`, `-t` and `-v` for `--append`, `--brief`, `--file`, `--help`, `--message`, `--limit`, `--reverse`, `--type` and `--version`. In earlier plugin versions, `-a` meant `--all` and `-e` meant `--edit`.
 
 Neovim can supply the current file, line number or buffer contents.
 
 - Run [`:Lorebin recall`](#recall-evidence) without arguments to trace the line under the cursor.
 - Use `%` as a file argument, as in `:Lorebin recall --file %` or `:Lorebin edit empty-cache --add-file %`. `--line %` means the cursor line of the current file and `--line %:23` means line 23.
 - Use `--stdin` to read the current buffer or a line range. For example, `:1,3Lorebin edit empty-cache --append Findings --stdin` appends lines 1 through 3.
-- Use `-e` or `--edit` with `add`, `report` or `finish` to draft the body in Neovim. Write the draft to submit it or discard it with `:bwipeout!`.
+- Use `--edit` with `add`, `report` or `finish` to draft the body in Neovim. Write the draft to submit it or discard it with `:bwipeout!`.
 
 ## Browse records
 

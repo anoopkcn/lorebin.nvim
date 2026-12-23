@@ -6,7 +6,7 @@ local commands = { "add", "list", "show", "timeline", "edit", "link", "unlink", 
     "dismiss", "review", "draft", "claim", "report", "finish", "reopen", "resolve", "project", "policy", "sync",
     "doctor", "query", "skill", "serve", "completion" }
 local global = { "--root", "--json", "--help", "--agent", "--request-id" }
-local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-e"] = "--edit", ["-f"] = "--file",
+local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-f"] = "--file",
     ["-h"] = "--help", ["-m"] = "--message", ["-n"] = "--limit", ["-r"] = "--reverse", ["-t"] = "--type",
     ["-v"] = "--version" }
 local verbs = { "extends", "mandates", "assumes", "governs", "implements", "requires", "tests", "produces",
@@ -394,5 +394,7 @@ function M.complete(lead, line, pos)
         return vim.startswith(type(word) == "table" and word.word or word, lead)
     end, choices)
 end
+
+M.commands, M.aliases = commands, aliases
 
 return M
