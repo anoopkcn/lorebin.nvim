@@ -228,10 +228,23 @@ local function recalls_passages(options)
     return true
 end
 
+local function serve(request)
+    local argv = { cli.executable, "--root", request.root }
+    if request.json then table.insert(argv, "--json") end
+    vim.list_extend(argv, request.args)
+    vim.cmd("new")
+    vim.b.lorebin_root = request.root
+    local ok, err = pcall(vim.fn.jobstart, argv, { term = true })
+    if ok then return end
+    vim.cmd("bwipeout!")
+    error(err, 0)
+end
+
 local function execute(opts)
     local request = arguments.command(opts)
     local root, args, sub, options = request.root, request.args, request.sub, request.options
     if request.report then return results.report(request) end
+    if sub == "serve" then return serve(request) end
     if sub == "edit" then return edit(request) end
     if sub == "link" or sub == "unlink" then return link(request) end
     if sub == "timeline" and timeline_action(options) then return timeline(request) end

@@ -4,10 +4,11 @@ local M = {}
 
 local commands = { "add", "list", "show", "timeline", "edit", "link", "unlink", "remove", "recall", "accept",
     "dismiss", "review", "draft", "claim", "report", "finish", "reopen", "resolve", "project", "policy", "sync",
-    "doctor", "query", "skill" }
+    "doctor", "query", "skill", "serve", "completion" }
 local global = { "--root", "--json", "--help", "--agent", "--request-id" }
-local aliases = { ["-a"] = "--all", ["-e"] = "--edit", ["-f"] = "--file", ["-h"] = "--help",
-    ["-m"] = "--message", ["-n"] = "--limit", ["-r"] = "--reverse", ["-t"] = "--type" }
+local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-e"] = "--edit", ["-f"] = "--file",
+    ["-h"] = "--help", ["-m"] = "--message", ["-n"] = "--limit", ["-r"] = "--reverse", ["-t"] = "--type",
+    ["-v"] = "--version" }
 local verbs = { "extends", "mandates", "assumes", "governs", "implements", "requires", "tests", "produces",
     "informs", "guides", "qualifies", "explains", "assesses", "prompts", "supports", "revisits", "source",
     "supersedes", "based-on", "constrained-by", "contradicts", "derived-from" }
@@ -69,6 +70,8 @@ local flags = {
     query = { "--stdin" },
     skill = { "--setup", "--status", "--remove", "--hook", "--agent", "--project", "--no-hook", "--dry-run",
         "--force" },
+    serve = { "--listen", "--restore" },
+    completion = {},
 }
 for name, shared in pairs({
     add = { body, verification },
@@ -93,7 +96,7 @@ local switches = { "--all", "--reverse", "--local", "--worktrees", "--connected"
     "--check", "--draft", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready", "--mine",
     "--blocked", "--needs-me", "--updated", "--brief", "--titles", "--full", "--broad", "--handoff", "--similar",
     "--stale", "--advice", "--review", "--remove-slug", "--remove-subject", "--remove-data", "--remove-command",
-    "--dry-run", "--stdin", "--edit" }
+    "--dry-run", "--stdin", "--edit", "--restore" }
 local valued = { "--plan", "--start", "--complete", "--cancel", "--commit" }
 for _, list in pairs(actions) do
     for _, flag in ipairs(list) do
@@ -218,8 +221,7 @@ function M.command(opts)
     local args, root, json, help = globals(tokenize(opts.args))
     local sub = args[1]
     local request = { args = args, root = root, json = json, sub = sub, options = {}, values = {} }
-    if sub == "serve" or sub == "completion" then error("Run lorebin " .. sub .. " in a terminal.", 0) end
-    if not sub or help or sub == "--version" or sub == "skill" then
+    if not sub or help or sub == "--version" or sub == "skill" or sub == "completion" then
         request.report = true
         return request
     end
@@ -343,6 +345,8 @@ local function candidates(args, lead, root)
     local function has(flag) return vim.tbl_contains(args, flag) end
     if values[prev] then
         return values[prev]
+    elseif sub == "completion" and #args == 1 and not vim.startswith(lead, "-") then
+        return { "bash", "zsh", "fish" }
     elseif prev == "--type" then
         return sub == "policy" and { "task", "note" } or types
     elseif prev == "--status" and sub ~= "project" and sub ~= "skill" then

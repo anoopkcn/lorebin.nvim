@@ -86,12 +86,14 @@ end
 
 local function test_cli()
     report("", "lorebin <command>")
-    report("--version", "lorebin 0.17.1")
+    report("--version", "lorebin 0.17.3")
+    report("-v", "lorebin 0.17.3")
     report("--help --all", "Link verbs")
     report("doctor --stale --help", "doctor --stale")
     report("add -h", "add TITLE")
     report("skill", "lorebin recall")
-    run("serve", "in a terminal")
+    report("completion zsh", "compdef")
+    report("serve --help", "--listen")
     for _, old in ipairs({ "work list", "remember x", "search x", "version", "help" }) do run(old, "Unknown command") end
     local dir = tmp .. "/quoted directory"
     local root_arg = '--root "' .. dir .. '"'
@@ -152,7 +154,7 @@ local function test_completion()
     for _, name in ipairs({ "add", "recall", "claim", "timeline", "link", "policy", "--version" }) do
         assert(completes("", name), name)
     end
-    for _, name in ipairs({ "remember", "search", "work", "record", "proposal", "ref", "help", "serve" }) do
+    for _, name in ipairs({ "remember", "search", "work", "record", "proposal", "ref", "help" }) do
         assert(not completes("", name), name)
     end
     assert(completes("add --", "--check") and completes("add --", "--inbox") and completes("add --", "--supersedes"))
@@ -182,6 +184,9 @@ local function test_completion()
     assert(completes("--json list --", "--updated") and completes("recall --", "--root"))
     assert(completes("claim --", "--request-id") and completes("skill --setup --agent ", "claude"))
     assert(not completes("claim --agent ", "claude"))
+    assert(completes("ser", "serve") and completes("serve --", "--listen"))
+    assert(completes("completion ", "zsh") and not completes("completion zsh ", "bash"))
+    assert(completes("edit x -", "-a") and completes("show x -", "-b") and not completes("list -", "-a"))
 end
 
 local function test_links()
@@ -646,13 +651,14 @@ local function test_shared()
     local id = shell("--root", host, "add", "Shared finding", "--type", "fact", "--message", "Measured on the host.")
     vim.env.LOREBIN_TOKEN = shell("--root", host, "policy", "--grant", "tester", "--role", "editor")
     local address = "127.0.0.1:" .. (20000 + vim.uv.os_getpid() % 20000)
-    local serving = false
-    local function watch(_, data)
-        if data and data:find("Serving", 1, true) then serving = true end
-    end
-    local server = vim.system({ cli, "--root", host, "serve", "--listen", address }, { stdout = watch, stderr = watch })
+    run('--root "' .. host .. '" serve --listen ' .. address)
+    local server = api.nvim_get_current_buf()
+    local job = vim.bo[server].channel
     local ok, err = xpcall(function()
-        assert(vim.wait(4000, function() return serving end), "The host did not start.")
+        assert(vim.bo[server].buftype == "terminal")
+        assert(vim.wait(4000, function()
+            return table.concat(lines(server), "\n"):find("Serving", 1, true)
+        end), "The host did not start.")
         vim.cmd.cd(fn.fnameescape(guest))
         vim.cmd.new()
         report("project --join http://" .. address, "p-")
@@ -660,7 +666,7 @@ local function test_shared()
         run("edit " .. id)
         local buf = api.nvim_get_current_buf()
         assert(not vim.bo.modifiable and has_line(buf, "Measured on the host."))
-        run("edit " .. id .. ' --append Findings -m "Confirmed on the guest."', "Updated")
+        run("edit " .. id .. ' -a Findings -m "Confirmed on the guest."', "Updated")
         assert(not vim.bo.modifiable and has_line(buf, "Confirmed on the guest."))
         vim.cmd.write()
         run("sync")
@@ -670,7 +676,9 @@ local function test_shared()
         vim.cmd.close()
         vim.cmd.close()
     end, debug.traceback)
-    server:kill("sigterm")
+    fn.jobstop(job)
+    fn.jobwait({ job }, 4000)
+    api.nvim_buf_delete(server, { force = true })
     vim.env.LOREBIN_TOKEN = nil
     assert(ok, err)
 end
@@ -726,7 +734,7 @@ local function test()
     assert(api.nvim_get_current_line() == "# --help | $HOME")
     run('add "Second choice" --type rule')
     qf("list --records --type rule", 1)
-    qf("list --records -a", 3)
+    qf("list --records --all", 3)
     run("edit " .. short)
     assert(api.nvim_buf_get_name(0) == task)
     assert(completes("edit " .. short, id))

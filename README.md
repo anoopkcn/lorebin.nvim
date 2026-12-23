@@ -4,7 +4,7 @@ Run [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim. Replace `lorebin` 
 
 ## Install
 
-You need Neovim 0.13 or later and the Lorebin 0.17.1 CLI on your `PATH`. If you used the plugin with Lorebin 0.14, read [Upgrade from Lorebin 0.14](#upgrade-from-lorebin-014).
+You need Neovim 0.13 or later and the Lorebin 0.17.3 CLI on your `PATH`. If you used the plugin with Lorebin 0.14, read [Upgrade from Lorebin 0.14](#upgrade-from-lorebin-014).
 
 To install with Git, add this line to `init.lua` and restart Neovim.
 
@@ -79,9 +79,9 @@ Quote each argument that contains spaces. Single quotes, double quotes and backs
 
 The plugin uses the nearest `.lorebin/` above the current file, or the working directory for an unnamed buffer. Use `--root DIR` to select a checkout explicitly. `:Lorebin project --init` and `:Lorebin project --join` use the working directory. `--json` opens the CLI's JSON response in a split.
 
-Put `--agent NAME` and `--request-id KEY` after the command, as in `:Lorebin claim --agent pat`. The plugin ignores `--quiet`. Run `lorebin serve` and `lorebin completion` in a terminal.
+Put `--agent NAME` and `--request-id KEY` after the command, as in `:Lorebin claim --agent pat`. The plugin ignores `--quiet`. `:Lorebin serve` runs the host in a terminal split, and `:Lorebin completion zsh` shows the completion script for your shell.
 
-The plugin also accepts the short flags `-a`, `-e`, `-f`, `-h`, `-m`, `-n`, `-r` and `-t` for `--all`, `--edit`, `--file`, `--help`, `--message`, `--limit`, `--reverse` and `--type`. The CLI itself accepts only the long forms.
+The plugin accepts the CLI's short flags `-a`, `-b`, `-f`, `-h`, `-m`, `-n`, `-r`, `-t` and `-v` for `--append`, `--brief`, `--file`, `--help`, `--message`, `--limit`, `--reverse`, `--type` and `--version`. It also accepts `-e` for `--edit`. In earlier plugin versions, `-a` meant `--all`.
 
 Neovim can supply the current file, line number or buffer contents.
 
@@ -229,7 +229,7 @@ Run `:Lorebin remove ID` to delete the record. The plugin asks you to confirm it
 
 ## Work in a shared project
 
-A shared project gives several people or agents one task queue and one accepted history. Start the host with `lorebin serve` in a terminal. To join it, set `LOREBIN_TOKEN` in Neovim's environment, change to an empty directory and run `:Lorebin project --join URL`. `:Lorebin project --status` shows the mode and your worker name.
+A shared project gives several people or agents one task queue and one accepted history. Start the host with `:Lorebin serve`. It stops when you close its terminal buffer or quit Neovim, so run `lorebin serve` in a separate terminal for a longer session. To join it, set `LOREBIN_TOKEN` in Neovim's environment, change to an empty directory and run `:Lorebin project --join URL`. `:Lorebin project --status` shows the mode and your worker name.
 
 **Records in a joined checkout are read-only in Neovim.** They are snapshots of the host's records, and Lorebin reports a conflict if a snapshot file changes on disk. Change a record with `:Lorebin edit ID` and flags such as `--append SECTION -m TEXT`. The plugin sends the change to the host and reloads the buffer. Run `:Lorebin sync` to fetch the latest snapshot.
 

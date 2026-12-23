@@ -2,7 +2,7 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
-or later and the Lorebin 0.17.1 executable. Saving a RECORD.md file updates
+or later and the Lorebin 0.17.3 executable. Saving a RECORD.md file updates
 that record in the local index. See |lorebin-index|.
 
 Use the CLI arguments after :Lorebin. Quote multiword arguments with single
@@ -78,6 +78,10 @@ to pass the remaining arguments literally. >
                      Show or change acceptance rules and access grants.
 :Lorebin skill [flags]
                      Read or install the agent guide.
+:Lorebin serve [flags]
+                     Host a shared project in a terminal split.
+:Lorebin completion bash|zsh|fish
+                     Show the completion script for a shell.
 
 Use --root DIR to select a checkout. Otherwise the plugin looks for the
 nearest .lorebin/ above the current file. It uses the working directory
@@ -85,11 +89,12 @@ for unnamed buffers, project --init and project --join. Use --json to read
 the CLI response in a split.
 
 Put --agent NAME and --request-id KEY after the command. The plugin ignores
---quiet. Run lorebin serve and lorebin completion in a terminal.
+--quiet.
 
-The plugin accepts the short flags -a, -e, -f, -h, -m, -n, -r and -t for
---all, --edit, --file, --help, --message, --limit, --reverse and --type.
-The CLI itself accepts only the long forms.
+The plugin accepts the CLI's short flags -a, -b, -f, -h, -m, -n, -r, -t and
+-v for --append, --brief, --file, --help, --message, --limit, --reverse,
+--type and --version. It also accepts -e for --edit. In earlier plugin
+versions, -a meant --all.
 
 Use % as a file argument for the current project file. With --stdin,
 Neovim supplies the current buffer or the specified line range. >
@@ -436,9 +441,10 @@ Use a project slug or a full project ID beginning with p-.
 
                                                       *lorebin-shared*
 A shared project has one host and any number of joined checkouts. Start
-the host with lorebin serve in a terminal. To join it, set LOREBIN_TOKEN
-in Neovim's environment, change to an empty directory and run
-:Lorebin project --join URL. Use :Lorebin project --status to see the mode
+the host with :Lorebin serve. It stops when you close its terminal buffer
+or quit Neovim, so run lorebin serve in a separate terminal for a longer
+session. To join it, set LOREBIN_TOKEN in Neovim's environment, change to
+an empty directory and run :Lorebin project --join URL. Use :Lorebin project --status to see the mode
 and worker name.
 
 Records in a joined checkout are read-only in Neovim. They are snapshots
