@@ -4,17 +4,20 @@ local M = {}
 
 local commands = { "add", "list", "show", "timeline", "edit", "link", "unlink", "remove", "recall", "accept",
     "dismiss", "review", "draft", "claim", "report", "finish", "reopen", "resolve", "project", "policy", "sync",
-    "doctor", "query", "skill", "serve", "completion" }
-local global = { "--root", "--json", "--help", "--agent", "--request-id" }
+    "doctor", "query", "skill", "serve", "completion", "help" }
+local global = { "--root", "--json", "--help", "--read-only", "--agent", "--request-id" }
 local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-f"] = "--file",
     ["-h"] = "--help", ["-m"] = "--message", ["-n"] = "--limit", ["-r"] = "--reverse", ["-t"] = "--type",
     ["-v"] = "--version" }
 local verbs = { "extends", "mandates", "assumes", "governs", "implements", "requires", "tests", "produces",
     "informs", "guides", "qualifies", "explains", "assesses", "prompts", "supports", "revisits", "source",
-    "supersedes", "based-on", "constrained-by", "contradicts", "derived-from" }
+    "based-on", "derived-from" }
+local properties = { "--constraint", "--contradicts", "--supersedes" }
 local types = { "task", "note", "fact", "rule" }
 local actions = {
-    show = { "--references", "--history", "--evidence", "--explain", "--impact" },
+    show = { "--references", "--history", "--evidence", "--trace" },
+    link = properties,
+    unlink = properties,
     timeline = { "--verify", "--plan", "--start", "--complete", "--cancel" },
     accept = { "--automatic", "--preview" },
     dismiss = { "--withdraw" },
@@ -22,7 +25,7 @@ local actions = {
     draft = { "--submit", "--discard" },
     claim = { "--renew", "--release" },
     project = { "--init", "--status", "--list", "--discover", "--prefer", "--forget", "--connections",
-        "--connect", "--disconnect", "--scope", "--join", "--leave", "--upgrade", "--fork" },
+        "--connect", "--disconnect", "--scope", "--join", "--leave", "--fork" },
 }
 local body = { "--message", "--stdin", "--edit" }
 local versions = { "--tool", "--dependency" }
@@ -31,12 +34,13 @@ local flags = {
     add = { "--type", "--review", "--require-check", "--next", "--unit", "--producer", "--run", "--event",
         "--data", "--command", "--metric", "--evidence", "--rationale", "--tag", "--file", "--check", "--subject",
         "--context", "--scope", "--recheck", "--draft", "--slug", "--inbox", "--to", "--resubmit", "--link",
-        "--source", "--based-on", "--derived-from", "--constrained-by", "--contradicts", "--supersedes",
-        "--extends", "--requires", "--origin" },
+        "--source", "--based-on", "--derived-from", "--extends", "--requires", "--origin" },
     list = { "--inbox", "--outbox", "--records", "--all", "--ready", "--mine", "--blocked", "--needs-me",
         "--context", "--drafts", "--status", "--type", "--tag", "--file", "--limit", "--updated", "--reverse" },
     show = { "--brief", "--full", "--handoff", "--revision", "--format", "--relation", "--depth", "--limit",
         "--context" },
+    ["show --evidence"] = versions,
+    ["show --trace"] = { "--brief", "--relation", "--depth", "--limit", "--context", "--tool", "--dependency" },
     timeline = { "--input", "--changed", "--closed", "--due", "--context", "--outcome", "--note", "--data",
         "--revision" },
     edit = { "--slug", "--remove-slug", "--add-tag", "--remove-tag", "--draft", "--title", "--revision",
@@ -57,8 +61,9 @@ local flags = {
     dismiss = { "--message" },
     review = { "--message", "--stdin", "--revision", "--section", "--reviewer", "--limit", "--max-bytes" },
     draft = { "--inbox" },
-    claim = { "--review", "--tag", "--lease", "--reason" },
-    report = { "--title", "--subject", "--context", "--data", "--command", "--metric", "--unit", "--check" },
+    claim = { "--review", "--tag", "--lease", "--reason", "--revision" },
+    report = { "--title", "--subject", "--context", "--data", "--command", "--metric", "--unit", "--check",
+        "--revision" },
     finish = { "--commit", "--revision" },
     reopen = { "--revision" },
     resolve = { "--context" },
@@ -74,7 +79,7 @@ local flags = {
     completion = {},
 }
 for name, shared in pairs({
-    add = { body, verification },
+    add = { body, properties, verification },
     edit = { verification },
     report = { body },
     finish = { body, verification },
@@ -89,8 +94,8 @@ for name, shared in pairs({
 end
 for name, list in pairs(actions) do vim.list_extend(flags[name], list) end
 
-local references = { "--id", "--into", "--link", "--source", "--based-on", "--derived-from", "--constrained-by",
-    "--contradicts", "--supersedes", "--extends", "--requires", "--closed", "--note" }
+local references = { "--id", "--into", "--link", "--source", "--based-on", "--derived-from",
+    "--extends", "--requires", "--closed", "--note" }
 local paths = { "--file", "--add-file", "--remove-file", "--input", "--line" }
 local switches = { "--all", "--reverse", "--local", "--worktrees", "--connected", "--global", "--resubmit",
     "--check", "--draft", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready", "--mine",
@@ -104,7 +109,7 @@ for _, list in pairs(actions) do
     end
 end
 local overloaded = {
-    add = { "--review", "--evidence", "--scope" },
+    add = vim.list_extend({ "--review", "--evidence", "--scope" }, properties),
     report = { "--check" },
 }
 local values = {
@@ -118,6 +123,8 @@ local values = {
     ["--acceptance"] = { "manual", "automatic", "disabled" },
     ["--checks"] = { "optional", "required" },
     ["--commit"] = { "HEAD" },
+    ["--listen"] = { "unix" },
+    ["--join"] = { "unix:" },
 }
 
 local function is_switch(sub, word)
@@ -152,7 +159,7 @@ local function tokenize(text, partial)
 end
 
 local function globals(words)
-    local args, root, json, help = {}, nil, false, false
+    local args, root, json, help, read_only = {}, nil, false, false, false
     local literal = false
     local i = 1
     while i <= #words do
@@ -170,6 +177,9 @@ local function globals(words)
         elseif word == "--json" then
             if json then error("Supply --json only once.", 0) end
             json = true
+        elseif word == "--read-only" then
+            if read_only then error("Supply --read-only only once.", 0) end
+            read_only = true
         elseif word ~= "--quiet" then
             word = aliases[word] or word
             if word == "--help" then help = true end
@@ -178,7 +188,7 @@ local function globals(words)
         end
         i = i + 1
     end
-    return args, root, json, help
+    return { args = args, sub = args[1], root = root, json = json, help = help, read_only = read_only }
 end
 
 local function parse_options(request, path)
@@ -218,10 +228,10 @@ local function has_any(list, words)
 end
 
 function M.command(opts)
-    local args, root, json, help = globals(tokenize(opts.args))
-    local sub = args[1]
-    local request = { args = args, root = root, json = json, sub = sub, options = {}, values = {} }
-    if not sub or help or sub == "--version" or sub == "skill" or sub == "completion" then
+    local request = globals(tokenize(opts.args))
+    local args, root, sub = request.args, request.root, request.sub
+    request.options, request.values = {}, {}
+    if not sub or request.help or sub == "--version" or sub == "help" or sub == "skill" or sub == "completion" then
         request.report = true
         return request
     end
@@ -275,19 +285,23 @@ local function choose(result)
     return choices
 end
 
-local function projects()
-    local ok, result = pcall(cli.run, nil, { "project", "--list" })
+local function projects(request)
+    local ok, result = pcall(cli.lookup, { read_only = request.read_only }, { "project", "--list" })
     return choose(ok and result)
 end
 
-local function claims(root, ...)
-    local args = { "list", ... }
-    local ok, _, _, response = pcall(function() return cli.run(root or project.locate(), args) end)
+local function listing(request, ...)
+    request.root = request.root or project.locate()
+    return cli.lookup(request, { "list", ... })
+end
+
+local function claims(request, ...)
+    local ok, _, _, response = pcall(listing, request, ...)
     return choose(ok and response.attempts)
 end
 
-local function ids(root, ...)
-    local ok, overview = pcall(function() return cli.run(root or project.locate(), { "list", "--all" }) end)
+local function ids(request, ...)
+    local ok, overview = pcall(listing, request, "--all")
     if not ok then return {} end
     local found = {}
     for _, group in ipairs({ "tasks", "records", "suggestions", "drafts" }) do
@@ -301,50 +315,54 @@ local function ids(root, ...)
     return choose(found)
 end
 
-local function identified(args, lead, root)
-    local sub, prev = args[1], args[#args]
+local function identified(request, lead)
+    local args, sub = request.args, request.sub
+    local prev = args[#args]
     local function has(flag) return vim.tbl_contains(args, flag) end
     if (prev == "--project" and sub ~= "skill") or prev == "--to" or prev == "--connect" or prev == "--disconnect"
         or (sub == "show" and vim.startswith(lead, "p-")) then
-        return projects()
-    elseif vim.tbl_contains(references, prev) or sub == "sync" then
-        if prev == "--id" and vim.startswith(lead, "s-") then return ids(root, "suggestion") end
-        return ids(root, "record")
+        return projects(request)
+    elseif sub == "sync" or vim.tbl_contains(references, prev) or (sub == "add" and vim.tbl_contains(properties, prev)) then
+        if prev == "--id" and vim.startswith(lead, "s-") then return ids(request, "suggestion") end
+        return ids(request, "record")
     elseif #args > 1 and not is_switch(sub, prev) then
         if #args > 3 or (sub ~= "link" and sub ~= "unlink") then return {} end
-        return vim.list_extend(#args == 2 and vim.list_slice(verbs) or {}, ids(root, "record"))
+        return vim.list_extend(#args == 2 and vim.list_slice(verbs) or {}, ids(request, "record"))
     elseif sub == "show" and vim.startswith(lead, "a-") then
-        return claims(root, "--type", "task")
+        return claims(request, "--type", "task")
     elseif sub == "report" or sub == "finish" or (sub == "claim" and (has("--renew") or has("--release"))) then
-        return claims(root, "--mine")
+        return claims(request, "--mine")
     elseif sub == "claim" then
-        return ids(root, "open")
+        return ids(request, "open")
     elseif sub == "reopen" then
-        return ids(root, "closed")
+        return ids(request, "closed")
     elseif sub == "draft" then
-        return ids(root, "draft")
+        return ids(request, "draft")
     elseif sub == "accept" then
-        return ids(root, "received", "interrupted", "submitted")
+        return ids(request, "received", "interrupted", "submitted")
     elseif sub == "dismiss" then
-        return ids(root, has("--withdraw") and "sent" or "received")
+        return ids(request, has("--withdraw") and "sent" or "received")
     elseif sub == "review" then
-        if has("--reply") then return ids(root, "sent") end
-        return has("--request") and ids(root, "received", "submitted") or ids(root, "received")
+        if has("--reply") then return ids(request, "sent") end
+        return has("--request") and ids(request, "received", "submitted") or ids(request, "received")
     elseif sub == "show" or sub == "edit" then
-        if vim.startswith(lead, "s-") then return ids(root, sub == "edit" and "received" or "suggestion") end
-        return ids(root, vim.startswith(lead, "d-") and "draft" or "record")
+        if vim.startswith(lead, "s-") then return ids(request, sub == "edit" and "received" or "suggestion") end
+        return ids(request, vim.startswith(lead, "d-") and "draft" or "record")
     elseif vim.tbl_contains({ "link", "unlink", "remove", "timeline" }, sub) then
-        return ids(root, "record")
+        return ids(request, "record")
     end
     return {}
 end
 
-local function candidates(args, lead, root)
+local function candidates(request, lead)
+    local args = request.args
     local sub, prev = args[1], args[#args]
     if not sub then return vim.list_extend({ "--version" }, commands) end
     local function has(flag) return vim.tbl_contains(args, flag) end
     if values[prev] then
         return values[prev]
+    elseif sub == "help" and #args == 1 and not vim.startswith(lead, "-") then
+        return commands
     elseif sub == "completion" and #args == 1 and not vim.startswith(lead, "-") then
         return { "bash", "zsh", "fish" }
     elseif prev == "--type" then
@@ -363,10 +381,10 @@ local function candidates(args, lead, root)
     elseif vim.tbl_contains(paths, prev) then
         return { "%" }
     elseif not vim.startswith(lead, "-") then
-        local found = identified(args, lead, root)
+        local found = identified(request, lead)
         if #found > 0 or lead ~= "" then return found end
     end
-    for _, variant in ipairs({ "--similar", "--stale", "--into", "--automatic" }) do
+    for _, variant in ipairs({ "--similar", "--stale", "--into", "--automatic", "--trace", "--evidence" }) do
         local name = sub .. " " .. variant
         if flags[name] and has(variant) then return flags[name] end
     end
@@ -378,13 +396,15 @@ function M.complete(lead, line, pos)
     local words = tokenize(text, true)
     if vim.tbl_contains(words, "--") then return {} end
     if words[#words] == "--root" then return vim.fn.getcompletion(lead, "dir") end
-    local ok, args, root = pcall(globals, words)
+    local ok, request = pcall(globals, words)
     if not ok then return {} end
-    local choices = candidates(args, lead, root)
+    local choices = candidates(request, lead)
     if vim.startswith(lead, "-") then
         choices = vim.list_extend({}, choices)
         for _, word in ipairs(global) do
-            if not vim.tbl_contains(choices, word) then table.insert(choices, word) end
+            if not (request.sub == "skill" and word == "--request-id") and not vim.tbl_contains(choices, word) then
+                table.insert(choices, word)
+            end
         end
         for short, long in pairs(aliases) do
             if vim.tbl_contains(choices, long) then table.insert(choices, short) end

@@ -26,17 +26,17 @@ local function open(root, path)
     vim.cmd(open_cmd .. " " .. vim.fn.fnameescape(filename))
 end
 
-local function local_item(root, id)
+local function local_item(request, id)
     local owner = id:match("^([^/]+)/")
     if owner then
-        local here = cli.run(root, { "project" })
+        local here = cli.lookup(request, { "project" })
         if owner ~= here.id and owner ~= here.slug then error("Supply a local record ID.", 0) end
     end
-    return cli.run(root, { "show", "--full", "--", id })
+    return cli.lookup(request, { "show", "--full", "--", id })
 end
 
-local function local_record(root, id)
-    local item = local_item(root, id)
+local function local_record(request, id)
+    local item = local_item(request, id)
     if type(item.record) ~= "table" then error("No record for " .. id, 0) end
     return item.record
 end
@@ -65,7 +65,7 @@ end
 local function edit(request)
     local root, options = request.root, request.options
     if #request.values ~= 1 then error("Use :Lorebin edit ID [flags].", 0) end
-    local item = local_item(root, request.values[1])
+    local item = local_item(request, request.values[1])
     if type(item.record) ~= "table" then
         if not next(options) then error("Supply --title, --message or --stdin to edit " .. item.id .. ".", 0) end
         local updated, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
@@ -85,11 +85,15 @@ local function link(request)
     if #request.values ~= 2 and #request.values ~= 3 then
         error("Use :Lorebin " .. request.sub .. " SOURCE [VERB] TARGET.", 0)
     end
-    revise(request, local_record(request.root, request.values[1]), function(result)
+    revise(request, local_record(request, request.values[1]), function(result)
         local action = request.sub
         local label = result.already_linked and "Already linked" or result.dry_run and "Would " .. action
             or action == "link" and "Linked" or "Unlinked"
-        return ("%s: %s %s %s"):format(label, result.source, result.relation, result.target)
+        if action == "unlink" and (request.options["--constraint"] or request.options["--contradicts"]
+            or request.options["--supersedes"]) then
+            label = result.dry_run and "Would update" or "Updated"
+        end
+        return label .. ": " .. results.link_text(result)
     end)
 end
 
@@ -104,7 +108,7 @@ end
 
 local function timeline(request)
     if #request.values ~= 1 then error("Use :Lorebin timeline ID [flags].", 0) end
-    revise(request, local_record(request.root, request.values[1]), function(result)
+    revise(request, local_record(request, request.values[1]), function(result)
         return timeline_action(request.options) .. " " .. result.id
     end)
 end
@@ -134,9 +138,9 @@ local function target(request)
     local sub, options = request.sub, request.options
     local id = options["--into"] or request.values[1]
     local rewrites = sub == "accept" or sub == "finish" or sub == "reopen" or options["--submit"]
-        or (sub == "review" and options["--request"])
+        or (sub == "review" and options["--request"]) or (sub == "claim" and options["--release"])
     if not rewrites or not id then return end
-    local ok, item = pcall(cli.run, request.root, { "show", "--", id })
+    local ok, item = pcall(cli.lookup, request, { "show", "--", id })
     if not ok then return end
     if type(item.record) == "table" then return item.record.path end
     if type(item.target) == "string" then return project.record_path(item.target) end
@@ -151,6 +155,8 @@ local function save(request)
     local buf = path and project.checked_buffer(root, path)
     local item, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
     if buf then project.reload(buf) end
+    local attempt = item.attempt
+    if type(attempt) == "table" and not buf then project.relock(root, attempt.task) end
     if request.json then
         results.display(root, raw, true)
         return not item.duplicates
@@ -165,10 +171,8 @@ local function save(request)
     end
     if request.options["--init"] then return info("Initialized " .. root .. "/.lorebin") end
     if item.empty == true then return info("No task is ready to claim.") end
-    local attempt = item.attempt
     if type(attempt) == "table" then
         if type(item.record) == "table" then open(root, item.record.path) end
-        project.relock(root, attempt.task)
         return info(("Claim %s on %s is %s"):format(attempt.id, attempt.task, attempt.status))
     end
     if type(item.path) == "string" then
@@ -243,7 +247,12 @@ end
 local function execute(opts)
     local request = arguments.command(opts)
     local root, args, sub, options = request.root, request.args, request.sub, request.options
+    if request.read_only then table.insert(args, sub and 2 or 1, "--read-only") end
     if request.report then return results.report(request) end
+    if (request.read_only or cli.read_only()) and (sub == "edit" or options["--edit"]
+        or (sub == "remove" and not options["--dry-run"])) then
+        error("Read-only mode forbids this operation.", 0)
+    end
     if sub == "serve" then return serve(request) end
     if sub == "edit" then return edit(request) end
     if sub == "link" or sub == "unlink" then return link(request) end
@@ -261,7 +270,7 @@ local function execute(opts)
         end)
     end
     if sub == "recall" and recalls_passages(options) then
-        return results.recall(root, args, title, request.values[1] or "", options["--titles"])
+        return results.recall(request, title)
     end
     if options["--references"] or (sub == "doctor" and not options["--stale"]) then
         return cli.run(root, args, function(hits) results.locations(root, args, hits) end)

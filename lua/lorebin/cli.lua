@@ -1,21 +1,44 @@
 local M = { executable = "lorebin" }
 
+local function diagnostic(stderr)
+    local message = vim.trim(stderr or "")
+    if vim.startswith(message, "{") then
+        local ok, response = pcall(vim.json.decode, message)
+        if ok and type(response.error) == "table" and type(response.error.message) == "string" then
+            local err = response.error
+            local text = err.message:gsub("^lorebin: ", "")
+            if text == err.code and type(err.recovery) == "string" then return text .. ". " .. err.recovery end
+            return text
+        end
+    end
+    return (message:gsub("^lorebin: ", ""))
+end
+
 local function decode(result, args, plain)
     local issues = result.code == 2 and (args[1] == "doctor" or args[1] == "remove")
         or result.code == 4 and args[1] == "skill"
     local check = result.code == 4 and args[1] == "add"
-    local message = vim.trim(result.stderr or "")
+    local message = diagnostic(result.stderr)
     if result.code ~= 0 and (result.stdout == "" or not (issues or check)) then
         error(message ~= "" and message or "lorebin exited with code " .. result.code, 0)
     end
-    if message ~= "" then vim.notify("lorebin: " .. message, vim.log.levels.WARN) end
+    if message ~= "" and not (issues or check) then vim.notify("lorebin: " .. message, vim.log.levels.WARN) end
     if plain then return result.stdout end
     local response = vim.json.decode(result.stdout)
-    if type(response) ~= "table" or response.version ~= 1 or response.result == nil then
+    if type(response) ~= "table" or response.version ~= 2 or response.result == nil then
         error("Unsupported Lorebin JSON response. Check the CLI version.", 0)
     end
     if check and not response.result.duplicates then error("Lorebin reported a conflict.", 0) end
     return response.result, result.stdout, response
+end
+
+function M.read_only()
+    return vim.env.LOREBIN_READ_ONLY ~= nil and vim.env.LOREBIN_READ_ONLY ~= "0"
+end
+
+function M.lookup(request, args)
+    if request.read_only then table.insert(args, 2, "--read-only") end
+    return M.run(request.root, args)
 end
 
 function M.run(root, args, callback, opts)

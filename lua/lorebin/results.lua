@@ -26,7 +26,7 @@ function M.records(root, title, list, updated, response)
     local items, claims, phases = {}, {}, {}
     for _, attempt in ipairs(response.attempts or {}) do claims[attempt.task] = attempt end
     for _, entry in ipairs(response.workflows or {}) do
-        local phase = entry.workflow.phase
+        local phase = project.phase(entry.workflow)
         if phase ~= "implementation" then phases[entry.id] = phase:gsub("_", " ") end
     end
     for _, record in ipairs(list) do
@@ -71,14 +71,15 @@ function M.show_removal_blockers(root, report)
     return true
 end
 
-local function titles(root, title, matches)
+local function titles(request, title, matches)
+    local root = request.root
     local items, checkouts = {}, {}
     for _, match in ipairs(matches) do
         local checkout, id = root, match.id
         if type(match.project) == "string" then
             id = match.project .. "/" .. id
             if not checkouts[match.project] then
-                checkouts[match.project] = cli.run(root, { "show", match.project }).path
+                checkouts[match.project] = cli.lookup(request, { "show", match.project }).path
             end
             checkout = checkouts[match.project]
         end
@@ -145,18 +146,30 @@ local function notices(result)
     if #lines > 0 then vim.notify("lorebin: " .. table.concat(lines, "\n"), vim.log.levels.INFO) end
 end
 
-function M.recall(root, args, title, query, titles_only)
-    query = query:lower()
-    cli.run(root, args, function(result)
-        if titles_only then
-            titles(root, title, result.matches)
+function M.link_text(link)
+    local properties, names = link.properties or {}, {}
+    local text = ("%s %s %s"):format(link.source, link.relation, link.target)
+    if properties.revision then text = text .. "@" .. properties.revision end
+    for name, value in pairs(properties) do
+        if value == true then table.insert(names, name) end
+    end
+    table.sort(names)
+    if #names > 0 then text = text .. " (" .. table.concat(names, ", ") .. ")" end
+    return text
+end
+
+function M.recall(request, title)
+    local root = request.root
+    local query = (request.values[1] or ""):lower()
+    cli.run(root, request.args, function(result)
+        if request.options["--titles"] then
+            titles(request, title, result.matches)
             return notices(result)
         end
         local items = {}
         for _, match in ipairs(result.matches) do vim.list_extend(items, evidence(root, match, query)) end
         for _, match in ipairs(result.linked or {}) do
-            local via = match.via
-            local text = ("Linked  %s  (%s %s %s)"):format(match.record.title, via.source, via.relation, via.target)
+            local text = ("Linked  %s  (%s)"):format(match.record.title, M.link_text(match.via))
             items[#items + 1] = item(root, match.record.path, 1, text)
         end
         quickfix(root, title, items, result.omitted)

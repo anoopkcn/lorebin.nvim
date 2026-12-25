@@ -2,8 +2,13 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
-or later and the Lorebin 0.17.3 executable. Saving a RECORD.md file updates
-that record in the local index. See |lorebin-index|.
+or later and the Lorebin CLI. The plugin has been tested with Lorebin
+0.18.1 through 0.18.3. Saving a RECORD.md file updates that record in the
+local index. See |lorebin-index|.
+
+Upgrade the plugin and CLI together for version 2 JSON. In a shared
+project, upgrade the host and all clients together. Restore a missing
+.lorebin/id from the same project before opening an existing checkout.
 
 Use the CLI arguments after :Lorebin. Quote multiword arguments with single
 or double quotes. Backslash escapes work without invoking a shell. Use --
@@ -17,8 +22,12 @@ to pass the remaining arguments literally. >
 :Lorebin             Show the CLI command menu.
 :Lorebin --help --all
                      Show every command and option.
+:Lorebin help [command]
+                     Show the menu or one command's help. Add --json for
+                     command effects, options and examples.
 :Lorebin {command} --help
-                     Show help for one command. -h also works.
+                     Show help for a command or view, such as
+                     :Lorebin show --trace --help. -h also works.
 :Lorebin --version   Print the CLI version.
 :Lorebin project --init
                      Initialize the current working directory.
@@ -77,7 +86,7 @@ to pass the remaining arguments literally. >
 :Lorebin policy [flags]
                      Show or change acceptance rules and access grants.
 :Lorebin skill [flags]
-                     Read or install the agent guide.
+                     Read the bundled guide or manage the agent skill.
 :Lorebin serve [flags]
                      Host a shared project in a terminal split.
 :Lorebin completion bash|zsh|fish
@@ -90,6 +99,12 @@ the CLI response in a split.
 
 Put --agent NAME and --request-id KEY after the command. The plugin ignores
 --quiet.
+
+Use --read-only before or after a command to prevent writes during that
+command. Set LOREBIN_READ_ONLY=1 before starting Neovim to prevent writes
+throughout the session. When LOREBIN_ALLOW_WRITES limits the CLI to certain
+operations, the plugin also opens records read-only. Use :Lorebin edit
+with flags for permitted edits. See |lorebin-edit|.
 
 The plugin accepts the CLI's short flags -a, -b, -f, -h, -m, -n, -r, -t and
 -v for --append, --brief, --file, --help, --message, --limit, --reverse,
@@ -183,6 +198,8 @@ other links. For --verified and related options see |lorebin-timeline|.
                      Reopen a closed task.
 :Lorebin show {task} --handoff
                      Read an open task's progress and next step.
+                     Add --json for the task revision and the commands
+                     currently available to you in .result.commands.
 
 Press <Tab> after report, finish, claim --renew or claim --release to
 complete your claims. Supply a body for report or finish with --message
@@ -191,8 +208,16 @@ TEXT, --stdin or --edit. >
     :Lorebin report a-0123456789ab --check passed -m "90 ms."
     :Lorebin finish a-0123456789ab -m "The cache loads first."
 <
-If the task requires a human review, close it with :Lorebin accept TASK or
-return it with :Lorebin review TASK --request --message TEXT.
+Use --revision HASH on claim --renew, report or finish to require the
+current task revision. Read the handoff again after reporting a check.
+
+For human review, approve the work with :Lorebin accept TASK or return it
+with :Lorebin review TASK --request --message TEXT. If both reviews are
+required, human approval comes first.
+
+For independent review, another worker takes the task with :Lorebin claim
+--review. Report a passing check and finish the claim to approve the work.
+Report a failed check and release the claim to return it for changes.
 
 A claimed or submitted task is read-only in Neovim. Lorebin ties claims and
 submissions to the task's revision, so an edit to the Markdown would
@@ -231,12 +256,25 @@ Lorebin infers from their types. A rule linked to a fact assumes the fact.
 A task linked to a task waits for it. Supply a verb between the two IDs for
 a different meaning. >
     :Lorebin link batch-limit memory-use --dry-run
-    :Lorebin link batch-limit memory-use
-    :Lorebin link new-limit supersedes batch-limit
+    :Lorebin link batch-limit memory-use --constraint
+    :Lorebin link new-limit batch-limit --supersedes
+    :Lorebin unlink batch-limit memory-use --constraint
     :Lorebin unlink batch-limit memory-use
 <
 Use --dry-run to preview the link. Only the source record changes. Save any
 edits to it first. Run :Lorebin link --help for the verbs.
+
+--constraint         A fact limits a rule.
+--contradicts        Two facts conflict.
+--supersedes         A note, fact or rule replaces another of the same
+                     type, subject and context.
+
+With add, supply a target after the flag, as in --constraint memory-use.
+With unlink, the flag clears just that property. Omit the flag to remove
+the link. Run :Lorebin doctor to find older fields that need conversion.
+
+Use :Lorebin link FACT based-on NOTE@HASH to cite an exact revision, or
+:Lorebin link NOTE FACT@HASH to pin the fact a note supports.
 
                                                         *lorebin-list*
 These lists open in |quickfix|, newest first.
@@ -269,8 +307,9 @@ last update and show the time in quickfix, or -r for oldest first.
 --history            List saved revisions or the exchange on a suggestion.
 --references         List mentions in this checkout in |quickfix|.
 --evidence           Compare the last check with current conditions.
---explain            Trace the records behind a record.
---impact             Trace the records a change could affect.
+--trace              Follow links in both directions. Add --brief for IDs,
+                     types and step counts. The default depth is two.
+--depth N            Follow at most N links. Use 1 for direct neighbors.
 --relation VERB      List direct links, or filter a trace.
 
                                                     *lorebin-timeline*
@@ -430,7 +469,6 @@ draft.
 :Lorebin project --discover DIR     Register projects in or below DIR.
 :Lorebin project --prefer DIR       Select the checkout for external reads.
 :Lorebin project --forget DIR       Remove a checkout from the registry.
-:Lorebin project --upgrade          Assign a missing project ID.
 :Lorebin project --fork             Assign an independent project ID.
 :Lorebin project --connections      Show suggested and enabled connections.
 :Lorebin project --connect ID       Enable a connection from this checkout.
@@ -446,8 +484,12 @@ A shared project has one host and any number of joined checkouts. Start
 the host with :Lorebin serve. It stops when you close its terminal buffer
 or quit Neovim, so run lorebin serve in a separate terminal for a longer
 session. To join it, set LOREBIN_TOKEN in Neovim's environment, change to
-an empty directory and run :Lorebin project --join URL. Use :Lorebin project --status to see the mode
-and worker name.
+an empty directory and run :Lorebin project --join URL. Use :Lorebin
+project --status to see the mode and worker name.
+
+On one machine, use :Lorebin serve --listen unix to create a Unix socket
+at .lorebin/state/serve.sock in the host checkout. Join it with
+:Lorebin project --join unix:/absolute/path/to/serve.sock.
 
 Records in a joined checkout are read-only in Neovim. They are snapshots
 of the host's records, and Lorebin reports a conflict if a snapshot file

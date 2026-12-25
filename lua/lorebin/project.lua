@@ -39,14 +39,21 @@ local function joined(root)
     return vim.uv.fs_stat(vim.fs.joinpath(root, ".lorebin", "state", "joined")) ~= nil
 end
 
+function M.phase(workflow)
+    return next(workflow.state)
+end
+
 local function reserved(root, id)
-    local ok, _, _, response = pcall(cli.run, root, { "list", "--type", "task" })
+    local ok, _, _, response = pcall(cli.run, root, { "list", "--type", "task", "--read-only" })
     if not ok then return false end
     for _, attempt in ipairs(response.attempts) do
         if attempt.task == id then return true end
     end
     for _, item in ipairs(response.workflows) do
-        if item.id == id then return item.workflow.phase == "submitted" or item.workflow.phase == "review" end
+        if item.id == id then
+            local phase = M.phase(item.workflow)
+            return phase == "submitted" or phase == "review"
+        end
     end
     return false
 end
@@ -55,7 +62,7 @@ function M.protect(buf)
     local root, id = vim.api.nvim_buf_get_name(buf):match("^(.*/)" .. record_dir)
     if not root then return end
     local open = vim.tbl_contains(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "- STATUS: OPEN")
-    local locked = joined(root) or (open and reserved(root, id))
+    local locked = cli.read_only() or vim.env.LOREBIN_ALLOW_WRITES ~= nil or joined(root) or (open and reserved(root, id))
     if locked then
         vim.bo[buf].modifiable = false
     elseif vim.b[buf].lorebin_locked then

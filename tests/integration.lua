@@ -86,10 +86,42 @@ end
 
 local function test_matches_cli()
     local help = shell("--help", "--all")
-    local usage = assert(help:match("^(.-)\nShared options:"))
     local short = assert(help:match("\nShort flags:\n(.-)\n\n"))
     local commands, aliases = {}, {}
-    for name in usage:gmatch("\n  (%l+)") do commands[name] = true end
+    local function flags(page)
+        local found = {}
+        local function collect(text)
+            for flag in text:gmatch("%-%-[%l-]+") do found[flag] = true end
+        end
+        collect(page.usage)
+        for _, option in ipairs(page.options) do collect(option.syntax) end
+        found["--quiet"] = nil
+        return found
+    end
+    local function check(command, expected)
+        local actual = {}
+        for _, flag in ipairs(fn.getcompletion("Lorebin " .. command .. " --", "cmdline")) do actual[flag] = true end
+        assert(vim.deep_equal(actual, expected), command .. ": " .. vim.inspect({ plugin = actual, cli = expected }))
+    end
+    for _, entry in ipairs(vim.json.decode(shell("help", "--json")).result.commands) do
+        local name = entry.command
+        commands[name] = true
+        local page = vim.json.decode(shell("help", name, "--json")).result
+        local expected = flags(page)
+        if name == "accept" then
+            assert(expected["--dry-run"] and completes("accept --automatic --", "--dry-run"))
+            expected["--dry-run"] = nil
+        end
+        check(name, expected)
+        for _, view in ipairs(page.views) do
+            local options = flags(view)
+            options[view.flag] = nil
+            for _, flag in ipairs({ "--root", "--json", "--read-only", "--help", "--agent", "--request-id" }) do
+                options[flag] = true
+            end
+            check(name .. " " .. view.flag, options)
+        end
+    end
     for flag, long in short:gmatch("(%-%l)%s+(%-%-[%l-]+)") do aliases[flag] = long end
     local supported = {}
     for _, name in ipairs(require("lorebin.arguments").commands) do supported[name] = true end
@@ -100,31 +132,59 @@ end
 
 local function test_cli()
     report("", "lorebin <command>")
-    report("--version", "lorebin 0.17.3")
-    report("-v", "lorebin 0.17.3")
+    local version = shell("--version")
+    assert(report("--version", version) == version)
+    assert(report("-v", version) == version)
+    report("help", "lorebin <command>")
+    report("help claim", "--renew")
+    assert(vim.json.decode(report("help --json", '"commands"')).version == 2)
+    assert(vim.json.decode(report("help show --json", '"views"')).result.command == "show")
     report("--help --all", "Link verbs")
     report("doctor --stale --help", "doctor --stale")
     report("add -h", "add TITLE")
-    report("skill", "lorebin recall")
+    report("skill", shell("skill"))
     report("completion zsh", "compdef")
     report("serve --help", "--listen")
-    for _, old in ipairs({ "work list", "remember x", "search x", "version", "help" }) do run(old, "Unknown command") end
+    for _, old in ipairs({ "work list", "remember x", "search x", "version" }) do run(old, "Unknown command") end
     local dir = tmp .. "/quoted directory"
     local root_arg = '--root "' .. dir .. '"'
     fn.mkdir(dir, "p")
     run(root_arg .. " project --init", "Initialized")
     run(root_arg .. " draft", "Invalid arguments")
+    assert(not notified('"error"'))
     local function json(command)
-        return vim.json.decode(report(root_arg .. " " .. command .. " --json", '"version":1')).result
+        return vim.json.decode(report(root_arg .. " " .. command .. " --json", '"version":2')).result
     end
     assert(json("skill --status --project --agent pi"))
     local item = json([[add --type fact "Cache \"test\"" --slug cache --tag one -m "Keep $HOME | literal" --tag two]])
     assert(item.title == 'Cache "test"' and item.type == "fact")
     local full = json("show cache --full")
     assert(full.text:find("Keep $HOME | literal", 1, true) and full.text:find("one, two", 1, true))
+    assert(json("--read-only show cache").record.id == item.id)
+    assert(completes(root_arg .. " --read-only show ", item.id))
+    run(root_arg .. " --read-only add Blocked", "Read-only mode")
+    run(root_arg .. " add Blocked --edit --read-only", "Read-only mode")
+    run(root_arg .. " edit cache --read-only", "Read-only mode")
+    run(root_arg .. " remove cache --read-only", "Read-only mode")
+    run(root_arg .. " --read-only remove cache --dry-run", "Would remove " .. item.id)
+    run(root_arg .. " --read-only --read-only list", "only once")
+    vim.env.LOREBIN_READ_ONLY = "1"
+    vim.cmd.split(fn.fnameescape(dir .. "/" .. item.path))
+    assert(not vim.bo.modifiable)
+    vim.cmd.bwipeout()
+    vim.env.LOREBIN_READ_ONLY = nil
+    vim.env.LOREBIN_ALLOW_WRITES = "edit"
+    run(root_arg .. " edit cache")
+    assert(not vim.bo.modifiable)
+    run("edit cache --add-tag tested", "Updated")
+    assert(not vim.bo.modifiable and has_line(0, "- TAGS: tested"))
+    vim.cmd.bwipeout()
+    vim.env.LOREBIN_ALLOW_WRITES = nil
     run(root_arg .. " edit cache --revision old --title Other", "Revision changed")
     local project = json("project")
-    local renamed = "edit " .. project.id .. "/cache --revision " .. item.revision .. " --title 'New name'"
+    assert(completes(root_arg .. " --read-only recall --project ", project.id))
+    local revision = json("show cache").record.revision
+    local renamed = "edit " .. project.id .. "/cache --revision " .. revision .. " --title 'New name'"
     assert(json(renamed).title == "New name")
     run(root_arg .. " edit " .. project.slug .. "/cache")
     assert(api.nvim_get_current_line() == "# New name")
@@ -165,10 +225,11 @@ local function test_cli()
 end
 
 local function test_completion()
-    for _, name in ipairs({ "add", "recall", "claim", "timeline", "link", "policy", "--version" }) do
+    for _, name in ipairs({ "add", "recall", "claim", "timeline", "link", "policy", "help", "--version" }) do
         assert(completes("", name), name)
     end
-    for _, name in ipairs({ "remember", "search", "work", "record", "proposal", "ref", "help" }) do
+    assert(completes("help cl", "claim") and completes("--read-only help sh", "show"))
+    for _, name in ipairs({ "remember", "search", "work", "record", "proposal", "ref" }) do
         assert(not completes("", name), name)
     end
     assert(completes("add --", "--check") and completes("add --", "--inbox") and completes("add --", "--supersedes"))
@@ -182,8 +243,11 @@ local function test_completion()
     assert(completes("doctor --", "--stale") and completes("doctor --stale --", "--since"))
     assert(not completes("doctor --stale --", "--advice"))
     assert(completes("timeline x --", "--plan") and completes("timeline x --complete y --outcome ", "failed"))
-    assert(completes("show x --", "--impact") and completes("show x --format ", "markdown"))
-    assert(completes("show x --relation ", "assumes") and completes("link x ", "supersedes"))
+    assert(completes("show x --", "--trace") and completes("show x --format ", "markdown"))
+    assert(completes("show x --relation ", "assumes") and completes("link x ", "based-on"))
+    for _, old in ipairs({ "contradicts", "supersedes", "constrained-by" }) do
+        assert(not completes("show x --relation ", old) and not completes("link x ", old))
+    end
     assert(completes("recall --", "--similar") and completes("recall --similar --", "--id"))
     assert(completes("recall --", "--titles") and not completes("recall --similar --", "--titles"))
     assert(completes("recall --", "--line") and completes("recall --line ", "%"))
@@ -199,6 +263,7 @@ local function test_completion()
     assert(completes("claim --", "--request-id") and completes("skill --setup --agent ", "claude"))
     assert(not completes("claim --agent ", "claude"))
     assert(completes("ser", "serve") and completes("serve --", "--listen"))
+    assert(completes("serve --listen ", "unix") and completes("project --join ", "unix:"))
     assert(completes("completion ", "zsh") and not completes("completion zsh ", "bash"))
     assert(completes("edit x -", "-a") and completes("show x -", "-b") and not completes("list -", "-a"))
 end
@@ -354,10 +419,15 @@ local function test_work()
     assert(mine.bufnr == buf and mine.text:find("Claimed as " .. claim, 1, true))
     assert(completes("finish ", claim) and completes("claim --renew ", claim) and completes("show a-", claim))
     report("show " .. claim, claim)
-    run("claim " .. claim .. " --renew --lease 600", "is active")
+    local handoff = vim.json.decode(report("show rows --handoff --json", '"commands"')).result
+    local revision = handoff.record.revision
+    assert(handoff.commands.report[3] == claim)
+    run("claim " .. claim .. " --renew --revision stale", "Revision changed")
+    run("claim " .. claim .. " --renew --lease 600 --revision " .. revision, "is active")
     run("finish " .. claim .. " -m Done", "passing check")
+    run("report " .. claim .. " --check passed --revision stale", "Revision changed")
     run("report " .. claim .. " --check passed --metric rows=3 --stdin --edit", "Choose one")
-    run("report " .. claim .. " --check passed --metric rows=3 --edit")
+    run("report " .. claim .. " --check passed --metric rows=3 --edit --revision " .. revision)
     assert(vim.bo.buftype == "acwrite")
     api.nvim_set_current_line("All three rows arrived.")
     vim.cmd.write()
@@ -370,9 +440,9 @@ local function test_work()
     assert(completes("reopen ", id))
     run("reopen rows")
     assert(api.nvim_get_current_buf() == buf and has_line(buf, "- STATUS: OPEN"))
-    run("claim rows", "is active")
+    local claimed = vim.json.decode(report("claim rows --json", '"available_actions"')).result
     assert(not vim.bo[buf].modifiable)
-    run("claim --release " .. noted("Claim (a%-%w+)") .. " --reason Later", "is released")
+    run("claim --release " .. claimed.attempt.id .. " --reason Later", "is released")
     assert(vim.bo[buf].modifiable)
     run("claim --tag missing", "No task is ready")
     vim.cmd.close()
@@ -398,6 +468,26 @@ local function test_reviewed_task()
     vim.cmd.close()
 end
 
+local function test_independent_review()
+    run('add "Check separately" --slug separate --tag independent --review independent')
+    local buf, path = api.nvim_get_current_buf(), api.nvim_buf_get_name(0)
+    run("claim separate", "is active")
+    run("finish " .. noted("Claim (a%-%w+)") .. " -m Ready", "is submitted for review")
+    assert(not vim.bo[buf].modifiable)
+    local function phase()
+        return qf("list --type task --tag independent", 1)[1].text
+    end
+    assert(phase() == "[review] Check separately")
+    run("claim --review --agent reviewer", "is active")
+    local claim = noted("Claim (a%-%w+)")
+    run("report " .. claim .. " --agent reviewer --check failed")
+    vim.cmd.close()
+    run("claim " .. claim .. " --agent reviewer --release", "is released")
+    assert(phase() == "[changes requested] Check separately")
+    assert(vim.bo[buf].modifiable and vim.deep_equal(lines(buf), fn.readfile(path)))
+    vim.cmd.close()
+end
+
 local function test_timeline_and_links()
     run('add "Rows stay in memory" --type fact --slug memory --context tool.zig=0.17')
     local fact, fact_id = api.nvim_get_current_buf(), fn.expand("%:p:h:t")
@@ -411,14 +501,28 @@ local function test_timeline_and_links()
     run("link batch memory", ("Linked: %s assumes %s"):format(rule_id, fact_id))
     assert(has_line(rule, "- ASSUMES: " .. fact_id))
     run("link batch memory", "Already linked")
+    assert(completes("add --constraint ", fact_id))
+    run("link batch --constraint memory --read-only --dry-run", "(constraint)")
+    assert(has_line(rule, "- ASSUMES: " .. fact_id))
+    run("link batch memory --constraint", "(constraint)")
+    assert(has_line(rule, "- ASSUMES: " .. fact_id .. "+constraint"))
     assert(qf("show memory --references", 1)[1].bufnr == rule)
-    report("show memory --impact", rule_id)
+    report("show memory --trace", rule_id)
+    report("show batch --trace --brief --relation assumes --depth 1", fact_id)
     report("show batch --relation assumes", fact_id)
-    assert(qf('recall "rows stay in memory" --local', 4)[4].text:find(rule_id .. " assumes " .. fact_id, 1, true))
+    local linked = qf('recall "rows stay in memory" --local', 4)[4].text
+    assert(linked:find(rule_id .. " assumes " .. fact_id .. " (constraint)", 1, true))
+    run("unlink batch memory --constraint", "Updated")
+    assert(has_line(rule, "- ASSUMES: " .. fact_id))
     qf("recall import.batch", 1)
     assert(vim.wait(4000, function() return notified("Subject import.batch is") end), vim.inspect(messages))
     run("unlink batch assumes memory", "Unlinked")
     assert(not has_line(rule, "- ASSUMES: " .. fact_id))
+    local revision = vim.json.decode(report("show memory --json", '"revision"')).result.record.revision
+    run('add "Measured rows" -t note --slug measured')
+    run("link measured memory@" .. revision, "supports " .. fact_id .. "@" .. revision)
+    run("unlink measured memory@" .. revision, "Unlinked")
+    vim.cmd.close()
     run("timeline memory --plan verify --changed tool.zig", "Planned ")
     local action = noted("Planned (%w+)")
     report("timeline memory", action)
@@ -441,13 +545,14 @@ end
 local function test_review(id)
     api.nvim_win_set_cursor(0, { 1, 0 })
     report("recall", "src/test file.lua:1")
+    report("recall --read-only", "src/test file.lua:1")
     api.nvim_win_set_cursor(0, { 2, 0 })
     local current = report("recall", "src/test file.lua:2")
     assert(current == report("recall --line %", "src/test file.lua:2"))
     assert(current == report("recall --line %:2", "src/test file.lua:2"))
     report('recall --line "src/test file.lua:1"', "src/test file.lua:1")
     report("recall --file % -n 1 --max-bytes 500 --json", "Check the parser")
-    report("show " .. id .. " --explain", id)
+    report("show " .. id .. " --trace", id)
     local function git(...)
         local args = { "git", "-C", root, "-c", "user.name=Lorebin tests", "-c", "user.email=test@example.invalid",
             "-c", "core.hooksPath=" .. tmp .. "/no-hooks" }
@@ -456,7 +561,7 @@ local function test_review(id)
     end
     git("init", "--quiet")
     git("add", "src/test file.lua")
-    report("review --staged --tool zig=0.16", "Staged changes")
+    report("review --staged --tool zig=0.16", "Memories for staged changes")
     git("commit", "--no-gpg-sign", "-m", id .. ": Save the sample source")
     report("review --commit HEAD", "Linked task " .. id)
     api.nvim_buf_set_lines(0, -1, -1, false, { "local cache_size = 100" })
@@ -585,6 +690,8 @@ local function test_replacements()
     run('add --type fact "Current check" --tag guide --supersedes original')
     local current = api.nvim_get_current_buf()
     local id = fn.expand("%:p:h:t")
+    run("link " .. id .. " original --contradicts --supersedes", "(contradicts, supersedes)")
+    run("unlink " .. id .. " original --contradicts", "(supersedes)")
     assert(qf("list --records --tag guide", 1)[1].bufnr == current)
     qf("list --records --tag guide --all", 2)
     assert(qf("recall --broad --local cobalt", 1)[1].bufnr == current)
@@ -694,15 +801,16 @@ local function test_follow()
     vim.cmd("bwipeout!")
 end
 
-local function test_shared()
-    local host, guest = tmp .. "/host", tmp .. "/guest"
+local function test_shared(transport)
+    local host, guest = tmp .. "/" .. transport .. "/host", tmp .. "/" .. transport .. "/guest"
     fn.mkdir(host, "p")
     fn.mkdir(guest, "p")
     shell("--root", host, "project", "--init")
     local id = shell("--root", host, "add", "Shared finding", "--type", "fact", "--message", "Measured on the host.")
     vim.env.LOREBIN_TOKEN = shell("--root", host, "policy", "--grant", "tester", "--role", "editor")
     local address = "127.0.0.1:" .. (20000 + vim.uv.os_getpid() % 20000)
-    run('--root "' .. host .. '" serve --listen ' .. address)
+    if transport == "unix" then address = "unix:" .. tmp .. "/serve.sock" end
+    run('--root "' .. host .. '" serve --listen "' .. address .. '"')
     local server = api.nvim_get_current_buf()
     local job = vim.bo[server].channel
     local ok, err = xpcall(function()
@@ -712,7 +820,8 @@ local function test_shared()
         end), "The host did not start.")
         vim.cmd.cd(fn.fnameescape(guest))
         vim.cmd.new()
-        report("project --join http://" .. address, "p-")
+        local url = transport == "unix" and address or "http://" .. address
+        report('project --join "' .. url .. '"', "p-")
         report("project --status", "joined")
         run("edit " .. id)
         local buf = api.nvim_get_current_buf()
@@ -813,6 +922,7 @@ local function test()
     test_checks()
     test_work()
     test_reviewed_task()
+    test_independent_review()
     test_suggestions()
     test_replacements()
     test_connected(id, outside)
@@ -820,7 +930,8 @@ local function test()
     test_review(id)
     test_timeline_and_links()
     test_follow()
-    test_shared()
+    test_shared("http")
+    if fn.has("unix") == 1 and #tmp < 93 then test_shared("unix") end
     require("lorebin").setup({ lorebin_cmd = "/nonexistent/lorebin" })
     vim.cmd.edit(fn.fnameescape(task))
     api.nvim_buf_set_lines(0, -1, -1, false, { "Still saved" })
