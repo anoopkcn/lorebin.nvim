@@ -11,6 +11,8 @@
 - FILES: README.md
 - FILES: doc/lorebin.txt
 - VERIFIED: 2026-12-16
+- ACTION: {"id":"d4jwymbafmc2","action":"create","statement":"2ec2ed5f3df1ebb82ba106e2fffc00c6e43fbc5efbd98609873cc81ea2f8f3b3","created":{"at":"2026-12-16T19:55:09.402Z"},"data":{}}
+- ACTION: {"id":"import-d4jwymbafmc2","action":"close","statement":"2ec2ed5f3df1ebb82ba106e2fffc00c6e43fbc5efbd98609873cc81ea2f8f3b3","created":{"at":"2026-12-25T10:16:15.683Z","actor":"import"},"data":{"result":"unknown","reason":"The task was closed before import. The original closure time and outcome are unknown."}}
 
 In a Lorebin record, pressing `gf` on a GitHub repository link should open the file in the record's checkout. If the destination includes a heading fragment, jump to that heading. Keep the Markdown unchanged so the links still work on GitHub.
 
