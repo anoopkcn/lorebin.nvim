@@ -24,7 +24,7 @@ end
 
 function M.records(root, title, list, updated, response)
     local items, claims, phases = {}, {}, {}
-    for _, attempt in ipairs(response.attempts or {}) do claims[attempt.task] = attempt end
+    for _, claim in ipairs(response.claims or {}) do claims[claim.task] = claim end
     for _, entry in ipairs(response.workflows or {}) do
         local phase = project.phase(entry.workflow)
         if phase ~= "implementation" then phases[entry.id] = phase:gsub("_", " ") end
@@ -43,21 +43,22 @@ end
 
 function M.locations(root, args, hits)
     local items = {}
-    if hits.issues then
-        for _, advice in ipairs(hits.advice) do
-            advice.path, advice.line = project.record_path(advice.id), 1
-        end
-        hits = vim.list_extend(hits.issues, hits.advice)
-    end
-    for _, hit in ipairs(hits) do
+    local expanded = vim.tbl_contains(args, "--all")
+    local title = table.concat(args, " ")
+    if hits.omitted and hits.omitted > 0 then title = title .. " (" .. hits.omitted .. " omitted)" end
+    for _, hit in ipairs(hits.findings or hits) do
         local text = hit.text or hit.reason
         if type(hit.target) == "string" then text = text .. " " .. hit.target end
+        if hit.level then
+            text = "[" .. hit.level .. "] " .. text
+            if expanded then text = text .. "  " .. hit.action end
+        end
         items[#items + 1] = item(root, hit.path, hit.line, text)
     end
-    quickfix(root, table.concat(args, " "), items)
+    quickfix(root, title, items)
 end
 
-function M.show_removal_blockers(root, report)
+function M.show_removal_blockers(root, report, json)
     local items = {}
     for _, ref in ipairs(report.references) do
         items[#items + 1] = item(root, ref.path, ref.line, "Reference to " .. report.id)
@@ -66,8 +67,15 @@ function M.show_removal_blockers(root, report)
         local path = vim.fs.joinpath(".lorebin", "records", report.id, name)
         items[#items + 1] = item(root, path, 1, "Attachment of " .. report.id)
     end
+    for _, id in ipairs(report.replaces) do
+        items[#items + 1] = item(root, project.record_path(id), 1, report.id .. " replaces " .. id)
+    end
     if #items == 0 then return false end
-    quickfix(root, "Cannot remove " .. report.id .. "  " .. report.title, items)
+    if json then
+        M.display(root, json, true)
+    else
+        quickfix(root, "Cannot remove " .. report.id .. "  " .. report.title, items)
+    end
     return true
 end
 
@@ -146,9 +154,9 @@ local function notices(result)
     if #lines > 0 then vim.notify("lorebin: " .. table.concat(lines, "\n"), vim.log.levels.INFO) end
 end
 
-function M.link_text(link)
+local function link_text(link, source)
     local properties, names = link.properties or {}, {}
-    local text = ("%s %s %s"):format(link.source, link.relation, link.target)
+    local text = ("%s %s %s"):format(source or link.source, link.relation, link.target)
     if properties.revision then text = text .. "@" .. properties.revision end
     for name, value in pairs(properties) do
         if value == true then table.insert(names, name) end
@@ -156,6 +164,25 @@ function M.link_text(link)
     table.sort(names)
     if #names > 0 then text = text .. " (" .. table.concat(names, ", ") .. ")" end
     return text
+end
+
+function M.link_changes(source, response)
+    local labels = { link = "Linked", unlink = "Unlinked", update = "Updated" }
+    local lines, changed = {}, false
+    for _, link in ipairs(response.links) do
+        changed = changed or link.changed
+        local label = labels[link.operation]
+        if not link.changed then
+            label = link.operation == "link" and "Already linked" or "Unchanged"
+        elseif response.dry_run then
+            label = "Would " .. link.operation
+        end
+        lines[#lines + 1] = label .. ": " .. link_text(link, source)
+    end
+    if response.changed and not changed then
+        table.insert(lines, 1, (response.dry_run and "Would update " or "Updated ") .. source)
+    end
+    return table.concat(lines, "\n")
 end
 
 function M.recall(request, title)
@@ -169,8 +196,12 @@ function M.recall(request, title)
         local items = {}
         for _, match in ipairs(result.matches) do vim.list_extend(items, evidence(root, match, query)) end
         for _, match in ipairs(result.linked or {}) do
-            local text = ("Linked  %s  (%s)"):format(match.record.title, M.link_text(match.via))
+            local text = ("Linked  %s  (%s)"):format(match.record.title, link_text(match.via))
             items[#items + 1] = item(root, match.record.path, 1, text)
+        end
+        for _, lead in ipairs(result.leads or {}) do
+            local text = ("Text lead  %s  (%s)"):format(lead.record.title, table.concat(lead.terms, ", "))
+            items[#items + 1] = item(root, lead.record.path, lead.passage.line, text)
         end
         quickfix(root, title, items, result.omitted)
         notices(result)

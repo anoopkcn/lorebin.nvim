@@ -56,10 +56,10 @@ local function revise(request, record, describe)
         table.insert(args, 2, "--revision")
         table.insert(args, 3, record.revision)
     end
-    local updated, raw = cli.run(root, args, nil, { stdin = request.stdin })
+    local updated, raw, response = cli.run(root, args, nil, { stdin = request.stdin })
     if buf ~= -1 then project.reload(buf) end
     if request.json then return results.display(root, raw, true) end
-    info(describe(updated))
+    info(describe(updated, response))
 end
 
 local function edit(request)
@@ -76,29 +76,17 @@ local function edit(request)
         check_revision(request, item.record)
         return open(root, item.record.path)
     end
-    revise(request, item.record, function(updated)
-        return (options["--draft"] and "Saved draft " or "Updated ") .. updated.id
-    end)
-end
-
-local function link(request)
-    if #request.values ~= 2 and #request.values ~= 3 then
-        error("Use :Lorebin " .. request.sub .. " SOURCE [VERB] TARGET.", 0)
-    end
-    revise(request, local_record(request, request.values[1]), function(result)
-        local action = request.sub
-        local label = result.already_linked and "Already linked" or result.dry_run and "Would " .. action
-            or action == "link" and "Linked" or "Unlinked"
-        if action == "unlink" and (request.options["--constraint"] or request.options["--contradicts"]
-            or request.options["--supersedes"]) then
-            label = result.dry_run and "Would update" or "Updated"
-        end
-        return label .. ": " .. results.link_text(result)
+    revise(request, item.record, function(updated, response)
+        if options["--draft"] then return "Saved draft " .. updated.id end
+        if response.links and #response.links > 0 then return results.link_changes(updated.id, response) end
+        if response.changed == false then return "Unchanged " .. updated.id end
+        return (response.dry_run and "Would update " or "Updated ") .. updated.id
     end)
 end
 
 local timeline_actions = { ["--verify"] = "Verified", ["--plan"] = "Planned", ["--start"] = "Started",
-    ["--complete"] = "Completed", ["--cancel"] = "Cancelled" }
+    ["--complete"] = "Completed", ["--cancel"] = "Cancelled", ["--assess"] = "Assessed",
+    ["--withdraw"] = "Withdrew", ["--hold"] = "Held", ["--release"] = "Released" }
 
 local function timeline_action(options)
     for flag, label in pairs(timeline_actions) do
@@ -115,13 +103,16 @@ end
 
 local function remove(request)
     local root, args = request.root, request.args
+    if request.values[1] and project.is_draft(request.values[1]) then
+        local draft, raw = cli.run(root, args)
+        if request.json then return results.display(root, raw, true) end
+        return info("Discarded " .. draft.id)
+    end
     local dry_run = request.options["--dry-run"]
     if not dry_run then table.insert(args, 2, "--dry-run") end
     local preview, raw = cli.run(root, args)
-    if request.json and (dry_run or #preview.references > 0 or #preview.attachments > 0) then
-        return results.display(root, raw, true)
-    end
-    if results.show_removal_blockers(root, preview) then return end
+    if request.json and dry_run then return results.display(root, raw, true) end
+    if results.show_removal_blockers(root, preview, request.json and raw) then return end
     local label = preview.id .. "  " .. preview.title
     if dry_run then return info("Would remove " .. label .. "\nRevision: " .. preview.revision) end
 
@@ -137,7 +128,7 @@ end
 local function target(request)
     local sub, options = request.sub, request.options
     local id = options["--into"] or request.values[1]
-    local rewrites = sub == "accept" or sub == "finish" or sub == "reopen" or options["--submit"]
+    local rewrites = sub == "accept" or sub == "finish" or sub == "reopen" or request.publish
         or (sub == "review" and options["--request"]) or (sub == "claim" and options["--release"])
     if not rewrites or not id then return end
     local ok, item = pcall(cli.lookup, request, { "show", "--", id })
@@ -155,8 +146,8 @@ local function save(request)
     local buf = path and project.checked_buffer(root, path)
     local item, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
     if buf then project.reload(buf) end
-    local attempt = item.attempt
-    if type(attempt) == "table" and not buf then project.relock(root, attempt.task) end
+    local claim = item.claim
+    if type(claim) == "table" and not buf then project.relock(root, claim.task) end
     if request.json then
         results.display(root, raw, true)
         return not item.duplicates
@@ -171,9 +162,9 @@ local function save(request)
     end
     if request.options["--init"] then return info("Initialized " .. root .. "/.lorebin") end
     if item.empty == true then return info("No task is ready to claim.") end
-    if type(attempt) == "table" then
+    if type(claim) == "table" then
         if type(item.record) == "table" then open(root, item.record.path) end
-        return info(("Claim %s on %s is %s"):format(attempt.id, attempt.task, attempt.status))
+        return info(("Claim %s on %s is %s"):format(claim.id, claim.task, claim.status))
     end
     if type(item.path) == "string" then
         open(root, item.path)
@@ -183,10 +174,10 @@ local function save(request)
     end
     if type(item.record_id) == "string" then return open(root, project.record_path(item.record_id)) end
     if type(item.status) == "string" then return info("Suggestion " .. item.id .. " is " .. item.status) end
-    info((request.options["--discard"] and "Discarded " or "Saved ") .. item.id)
+    info("Saved " .. item.id)
 end
 
-local composed = { "add", "report", "finish" }
+local composed = { "add", "finish" }
 
 local function compose(request)
     if request.options["--message"] then error("Choose one body input.", 0) end
@@ -216,7 +207,7 @@ local function writes(request)
     if sub == "accept" then return not options["--preview"] and not options["--automatic"] end
     if sub == "review" then return options["--message"] or options["--stdin"] end
     if sub == "project" then return options["--init"] end
-    return vim.tbl_contains({ "add", "claim", "report", "finish", "reopen", "dismiss", "draft" }, sub)
+    return vim.tbl_contains({ "add", "claim", "finish", "reopen", "dismiss" }, sub)
 end
 
 local function lists_files(options)
@@ -249,13 +240,12 @@ local function execute(opts)
     local root, args, sub, options = request.root, request.args, request.sub, request.options
     if request.read_only then table.insert(args, sub and 2 or 1, "--read-only") end
     if request.report then return results.report(request) end
-    if (request.read_only or cli.read_only()) and (sub == "edit" or options["--edit"]
-        or (sub == "remove" and not options["--dry-run"])) then
+    if (request.read_only or cli.read_only()) and (options["--edit"]
+        or ((sub == "edit" or sub == "remove") and not options["--dry-run"])) then
         error("Read-only mode forbids this operation.", 0)
     end
     if sub == "serve" then return serve(request) end
     if sub == "edit" then return edit(request) end
-    if sub == "link" or sub == "unlink" then return link(request) end
     if sub == "timeline" and timeline_action(options) then return timeline(request) end
     if sub == "remove" then return remove(request) end
     if writes(request) then
@@ -272,7 +262,7 @@ local function execute(opts)
     if sub == "recall" and recalls_passages(options) then
         return results.recall(request, title)
     end
-    if options["--references"] or (sub == "doctor" and not options["--stale"]) then
+    if options["--references"] or sub == "doctor" then
         return cli.run(root, args, function(hits) results.locations(root, args, hits) end)
     end
     if sub == "sync" then

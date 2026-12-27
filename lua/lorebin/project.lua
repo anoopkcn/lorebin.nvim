@@ -9,7 +9,11 @@ function M.is_record(root, id)
 end
 
 function M.is_reference(id)
-    return id:match("^[sda]%-" .. id_pattern .. "$") ~= nil or id:match("^[%w-]+/" .. id_pattern .. "$") ~= nil
+    return id:match("^[sdca]%-" .. id_pattern .. "$") ~= nil or id:match("^[%w-]+/" .. id_pattern .. "$") ~= nil
+end
+
+function M.is_draft(id)
+    return id:match("^d%-" .. id_pattern .. "$") ~= nil
 end
 
 function M.record_path(id)
@@ -46,8 +50,8 @@ end
 local function reserved(root, id)
     local ok, _, _, response = pcall(cli.run, root, { "list", "--type", "task", "--read-only" })
     if not ok then return false end
-    for _, attempt in ipairs(response.attempts) do
-        if attempt.task == id then return true end
+    for _, claim in ipairs(response.claims) do
+        if claim.task == id then return true end
     end
     for _, item in ipairs(response.workflows) do
         if item.id == id then

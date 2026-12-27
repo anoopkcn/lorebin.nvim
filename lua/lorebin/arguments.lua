@@ -2,8 +2,8 @@ local cli = require("lorebin.cli")
 local project = require("lorebin.project")
 local M = {}
 
-local commands = { "add", "list", "show", "timeline", "edit", "link", "unlink", "remove", "recall", "accept",
-    "dismiss", "review", "draft", "claim", "report", "finish", "reopen", "resolve", "project", "policy", "sync",
+local commands = { "add", "list", "show", "timeline", "edit", "remove", "recall", "accept",
+    "dismiss", "review", "claim", "finish", "reopen", "resolve", "project", "policy", "sync",
     "doctor", "query", "skill", "serve", "completion", "help" }
 local global = { "--root", "--json", "--help", "--read-only", "--agent", "--request-id" }
 local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-f"] = "--file",
@@ -12,17 +12,17 @@ local aliases = { ["-a"] = "--append", ["-b"] = "--brief", ["-f"] = "--file",
 local verbs = { "extends", "mandates", "assumes", "governs", "implements", "requires", "tests", "produces",
     "informs", "guides", "qualifies", "explains", "assesses", "prompts", "supports", "revisits", "source",
     "based-on", "derived-from" }
-local properties = { "--constraint", "--contradicts", "--supersedes" }
+local links = { "--source", "--based-on", "--derived-from", "--extends", "--requires",
+    "--constraint", "--contradicts", "--supersedes" }
+local clear_properties = { "--remove-constraint", "--remove-contradicts", "--remove-supersedes" }
 local types = { "task", "note", "fact", "rule" }
 local actions = {
     show = { "--references", "--history", "--evidence", "--trace" },
-    link = properties,
-    unlink = properties,
-    timeline = { "--verify", "--plan", "--start", "--complete", "--cancel" },
+    timeline = { "--verify", "--plan", "--start", "--complete", "--cancel", "--assess", "--withdraw",
+        "--hold", "--release" },
     accept = { "--automatic", "--preview" },
     dismiss = { "--withdraw" },
     review = { "--request", "--reply", "--diff", "--staged", "--commit" },
-    draft = { "--submit", "--discard" },
     claim = { "--renew", "--release" },
     project = { "--init", "--status", "--list", "--discover", "--prefer", "--forget", "--connections",
         "--connect", "--disconnect", "--scope", "--join", "--leave", "--fork" },
@@ -31,26 +31,26 @@ local body = { "--message", "--stdin", "--edit" }
 local versions = { "--tool", "--dependency" }
 local verification = { "--verified", "--tool", "--dependency", "--input" }
 local flags = {
-    add = { "--type", "--review", "--require-check", "--next", "--unit", "--producer", "--run", "--event",
-        "--data", "--command", "--metric", "--evidence", "--rationale", "--tag", "--file", "--check", "--subject",
-        "--context", "--scope", "--recheck", "--draft", "--slug", "--inbox", "--to", "--resubmit", "--link",
-        "--source", "--based-on", "--derived-from", "--extends", "--requires", "--origin" },
+    add = { "--type", "--claim", "--check", "--revision", "--review", "--require-check", "--next", "--unit",
+        "--producer", "--run", "--event", "--data", "--command", "--metric", "--evidence", "--rationale",
+        "--tag", "--file", "--unique", "--subject", "--context", "--scope", "--recheck", "--draft", "--slug",
+        "--inbox", "--to", "--resubmit", "--link", "--origin" },
     list = { "--inbox", "--outbox", "--records", "--all", "--ready", "--mine", "--blocked", "--needs-me",
         "--context", "--drafts", "--status", "--type", "--tag", "--file", "--limit", "--updated", "--reverse" },
     show = { "--brief", "--full", "--handoff", "--revision", "--format", "--relation", "--depth", "--limit",
-        "--context" },
+        "--context", "--follow", "--leads" },
     ["show --evidence"] = versions,
-    ["show --trace"] = { "--brief", "--relation", "--depth", "--limit", "--context", "--tool", "--dependency" },
+    ["show --trace"] = { "--brief", "--follow", "--leads", "--relation", "--depth", "--limit", "--context",
+        "--tool", "--dependency" },
     timeline = { "--input", "--changed", "--closed", "--due", "--context", "--outcome", "--note", "--data",
-        "--revision" },
+        "--revision", "--assessment", "--fallback", "--reason" },
     edit = { "--slug", "--remove-slug", "--add-tag", "--remove-tag", "--draft", "--title", "--revision",
         "--append", "--replace", "--message", "--stdin", "--clear", "--subject", "--remove-subject", "--context",
         "--remove-context", "--data", "--remove-data", "--command", "--remove-command", "--add-file",
-        "--remove-file" },
-    link = { "--dry-run", "--revision" },
-    unlink = { "--dry-run", "--revision" },
+        "--remove-file", "--link", "--unlink", "--dry-run" },
+    ["edit --link"] = { "--unlink", "--relation", "--dry-run", "--revision" },
     remove = { "--dry-run", "--revision" },
-    recall = { "--similar", "--broad", "--brief", "--titles", "--full", "--file", "--line", "--subject",
+    recall = { "--similar", "--expand", "--broad", "--brief", "--titles", "--full", "--file", "--line", "--subject",
         "--type", "--status", "--tag", "--local", "--connected", "--depth", "--project", "--global", "--limit",
         "--max-bytes", "--context", "--producer", "--run", "--metric", "--event", "--from", "--to" },
     ["recall --similar"] = { "--id", "--file", "--type", "--limit", "--local", "--worktrees", "--connected",
@@ -60,18 +60,15 @@ local flags = {
     ["accept --automatic"] = { "--dry-run" },
     dismiss = { "--message" },
     review = { "--message", "--stdin", "--revision", "--section", "--reviewer", "--limit", "--max-bytes" },
-    draft = { "--inbox" },
     claim = { "--review", "--tag", "--lease", "--reason", "--revision" },
-    report = { "--title", "--subject", "--context", "--data", "--command", "--metric", "--unit", "--check",
-        "--revision" },
-    finish = { "--commit", "--revision" },
+    finish = { "--commit", "--revision", "--result" },
     reopen = { "--revision" },
     resolve = { "--context" },
     project = {},
     policy = { "--acceptance", "--from", "--type", "--require", "--checks", "--offline", "--grant", "--role",
         "--revoke" },
-    doctor = { "--advice", "--stale" },
-    ["doctor --stale"] = { "--since", "--limit", "--tool", "--dependency" },
+    sync = { "--upgrade", "--dry-run" },
+    doctor = { "--all", "--since", "--limit" },
     query = { "--stdin" },
     skill = { "--setup", "--status", "--remove", "--hook", "--agent", "--project", "--no-hook", "--dry-run",
         "--force" },
@@ -79,9 +76,9 @@ local flags = {
     completion = {},
 }
 for name, shared in pairs({
-    add = { body, properties, verification },
+    add = { body, links, verification },
     edit = { verification },
-    report = { body },
+    ["edit --link"] = { links, clear_properties },
     finish = { body, verification },
     list = { versions },
     show = { versions },
@@ -89,33 +86,39 @@ for name, shared in pairs({
     recall = { versions },
     review = { versions },
     resolve = { versions },
+    doctor = { versions },
 }) do
     for _, list in ipairs(shared) do vim.list_extend(flags[name], list) end
 end
 for name, list in pairs(actions) do vim.list_extend(flags[name], list) end
 
-local references = { "--id", "--into", "--link", "--source", "--based-on", "--derived-from",
-    "--extends", "--requires", "--closed", "--note" }
+local references = { "--id", "--into", "--link", "--unlink", "--closed", "--note" }
+vim.list_extend(references, links)
+vim.list_extend(references, clear_properties)
 local paths = { "--file", "--add-file", "--remove-file", "--input", "--line" }
 local switches = { "--all", "--reverse", "--local", "--worktrees", "--connected", "--global", "--resubmit",
-    "--check", "--draft", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready", "--mine",
+    "--unique", "--draft", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready", "--mine",
     "--blocked", "--needs-me", "--updated", "--brief", "--titles", "--full", "--broad", "--handoff", "--similar",
-    "--stale", "--advice", "--review", "--remove-slug", "--remove-subject", "--remove-data", "--remove-command",
+    "--expand", "--upgrade", "--review", "--remove-slug", "--remove-subject", "--remove-data", "--remove-command",
     "--dry-run", "--stdin", "--edit", "--restore" }
-local valued = { "--plan", "--start", "--complete", "--cancel", "--commit" }
+local valued = { "--plan", "--start", "--complete", "--cancel", "--commit", "--assess" }
 for _, list in pairs(actions) do
     for _, flag in ipairs(list) do
         if not vim.tbl_contains(valued, flag) then table.insert(switches, flag) end
     end
 end
 local overloaded = {
-    add = vim.list_extend({ "--review", "--evidence", "--scope" }, properties),
-    report = { "--check" },
+    add = { "--review", "--evidence", "--scope" },
+    timeline = { "--release" },
 }
 local values = {
     ["--verified"] = { "now" },
     ["--format"] = { "markdown" },
     ["--relation"] = vim.list_extend({ "origin" }, verbs),
+    ["--follow"] = { "reasons", "effects" },
+    ["--assess"] = { "consistent", "contrary", "inconclusive" },
+    ["--check"] = { "passed", "failed" },
+    ["--result"] = { "completed", "cancelled" },
     ["--outcome"] = { "succeeded", "failed" },
     ["--plan"] = { "verify" },
     ["--role"] = { "reader", "worker", "editor", "owner" },
@@ -199,6 +202,9 @@ local function parse_options(request, path)
         local word = args[i]
         if literal or not vim.startswith(word, "-") then
             table.insert(request.values, word)
+            if request.sub == "add" and not literal and vim.startswith(word, "d-") then
+                request.publish = true
+            end
         elseif word == "--" then
             literal = true
         elseif is_switch(request.sub, word) then
@@ -258,6 +264,7 @@ end
 
 local selectors = {
     record = function(item) return item.group == "tasks" or item.group == "records" end,
+    rule = function(item) return item.group == "records" and item.type == "rule" end,
     open = function(item) return item.group == "tasks" end,
     closed = function(item) return item.group == "records" and item.type == "task" end,
     submitted = function(item) return item.group == "tasks" and item.status == "submitted" end,
@@ -297,7 +304,7 @@ end
 
 local function claims(request, ...)
     local ok, _, _, response = pcall(listing, request, ...)
-    return choose(ok and response.attempts)
+    return choose(ok and response.claims)
 end
 
 local function ids(request, ...)
@@ -322,21 +329,24 @@ local function identified(request, lead)
     if (prev == "--project" and sub ~= "skill") or prev == "--to" or prev == "--connect" or prev == "--disconnect"
         or (sub == "show" and vim.startswith(lead, "p-")) then
         return projects(request)
-    elseif sub == "sync" or vim.tbl_contains(references, prev) or (sub == "add" and vim.tbl_contains(properties, prev)) then
+    elseif sub == "sync" or vim.tbl_contains(references, prev) then
         if prev == "--id" and vim.startswith(lead, "s-") then return ids(request, "suggestion") end
         return ids(request, "record")
+    elseif prev == "--fallback" then
+        return vim.list_extend({ "block" }, ids(request, "rule"))
+    elseif prev == "--claim" then
+        return claims(request, "--mine")
     elseif #args > 1 and not is_switch(sub, prev) then
-        if #args > 3 or (sub ~= "link" and sub ~= "unlink") then return {} end
-        return vim.list_extend(#args == 2 and vim.list_slice(verbs) or {}, ids(request, "record"))
-    elseif sub == "show" and vim.startswith(lead, "a-") then
+        return {}
+    elseif sub == "show" and lead:match("^[ca]%-") then
         return claims(request, "--type", "task")
-    elseif sub == "report" or sub == "finish" or (sub == "claim" and (has("--renew") or has("--release"))) then
+    elseif sub == "finish" or (sub == "claim" and (lead:match("^[ca]%-") or has("--renew") or has("--release"))) then
         return claims(request, "--mine")
     elseif sub == "claim" then
         return ids(request, "open")
     elseif sub == "reopen" then
         return ids(request, "closed")
-    elseif sub == "draft" then
+    elseif sub == "add" then
         return ids(request, "draft")
     elseif sub == "accept" then
         return ids(request, "received", "interrupted", "submitted")
@@ -345,10 +355,12 @@ local function identified(request, lead)
     elseif sub == "review" then
         if has("--reply") then return ids(request, "sent") end
         return has("--request") and ids(request, "received", "submitted") or ids(request, "received")
-    elseif sub == "show" or sub == "edit" then
-        if vim.startswith(lead, "s-") then return ids(request, sub == "edit" and "received" or "suggestion") end
+    elseif sub == "show" or sub == "edit" or sub == "remove" then
+        if sub ~= "remove" and vim.startswith(lead, "s-") then
+            return ids(request, sub == "edit" and "received" or "suggestion")
+        end
         return ids(request, vim.startswith(lead, "d-") and "draft" or "record")
-    elseif vim.tbl_contains({ "link", "unlink", "remove", "timeline" }, sub) then
+    elseif sub == "timeline" then
         return ids(request, "record")
     end
     return {}
@@ -372,8 +384,6 @@ local function candidates(request, lead)
             or { "open", "closed" }
     elseif prev == "--agent" then
         return sub == "skill" and { "codex", "claude", "pi", "antigravity", "opencode" } or {}
-    elseif prev == "--check" and sub == "report" then
-        return { "passed", "failed" }
     elseif prev == "--review" and sub == "add" then
         return { "human", "independent", "both" }
     elseif prev == "--scope" and sub == "project" then
@@ -384,7 +394,15 @@ local function candidates(request, lead)
         local found = identified(request, lead)
         if #found > 0 or lead ~= "" then return found end
     end
-    for _, variant in ipairs({ "--similar", "--stale", "--into", "--automatic", "--trace", "--evidence" }) do
+    if sub == "edit" and #args > 1 then
+        if prev == "--link" then return flags["edit --link"] end
+        local choices = vim.list_extend(vim.list_slice(flags.edit), links)
+        vim.list_extend(choices, clear_properties)
+        if has("--unlink") then table.insert(choices, "--relation") end
+        return choices
+    end
+    if sub == "remove" and project.is_draft(prev) then return {} end
+    for _, variant in ipairs({ "--similar", "--into", "--automatic", "--trace", "--evidence" }) do
         local name = sub .. " " .. variant
         if flags[name] and has(variant) then return flags[name] end
     end

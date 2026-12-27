@@ -17,18 +17,18 @@ end
 local function decode(result, args, plain)
     local issues = result.code == 2 and (args[1] == "doctor" or args[1] == "remove")
         or result.code == 4 and args[1] == "skill"
-    local check = result.code == 4 and args[1] == "add"
+    local duplicate = result.code == 4 and args[1] == "add"
     local message = diagnostic(result.stderr)
-    if result.code ~= 0 and (result.stdout == "" or not (issues or check)) then
+    if result.code ~= 0 and (result.stdout == "" or not (issues or duplicate)) then
         error(message ~= "" and message or "lorebin exited with code " .. result.code, 0)
     end
-    if message ~= "" and not (issues or check) then vim.notify("lorebin: " .. message, vim.log.levels.WARN) end
+    if message ~= "" and not (issues or duplicate) then vim.notify("lorebin: " .. message, vim.log.levels.WARN) end
     if plain then return result.stdout end
     local response = vim.json.decode(result.stdout)
-    if type(response) ~= "table" or response.version ~= 2 or response.result == nil then
-        error("Unsupported Lorebin JSON response. Check the CLI version.", 0)
+    if type(response) ~= "table" or response.version ~= 4 or response.result == nil then
+        error("Expected Lorebin JSON version 4. Check the CLI version.", 0)
     end
-    if check and not response.result.duplicates then error("Lorebin reported a conflict.", 0) end
+    if duplicate and not response.result.duplicates then error("Lorebin reported a conflict.", 0) end
     return response.result, result.stdout, response
 end
 

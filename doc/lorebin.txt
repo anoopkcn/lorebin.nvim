@@ -2,13 +2,14 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
-or later and the Lorebin CLI. The plugin has been tested with Lorebin
-0.18.1 through 0.18.3. Saving a RECORD.md file updates that record in the
+or later and the Lorebin CLI. The plugin uses JSON version 4 and has been
+tested with Lorebin 0.22.0. Saving a RECORD.md file updates that record in the
 local index. See |lorebin-index|.
 
-Upgrade the plugin and CLI together for version 2 JSON. In a shared
-project, upgrade the host and all clients together. Restore a missing
-.lorebin/id from the same project before opening an existing checkout.
+Upgrade the plugin and CLI together. In a shared project, upgrade the host
+and all clients together. Restore a missing .lorebin/id from the same
+project before opening an existing checkout. See |lorebin-index| to upgrade
+standalone 0.18 records.
 
 Use the CLI arguments after :Lorebin. Quote multiword arguments with single
 or double quotes. Backslash escapes work without invoking a shell. Use --
@@ -35,14 +36,14 @@ to pass the remaining arguments literally. >
                      Create a task, note, fact or rule and open it.
                      See |lorebin-add|.
 :Lorebin claim [task or claim] [flags]
-:Lorebin report {claim} [flags]
+:Lorebin add {title} --claim {claim} [flags]
 :Lorebin finish {claim} [flags]
 :Lorebin reopen {task}
                      Work on tasks. See |lorebin-work|.
 :Lorebin edit {ID} [flags]
                      Open a record or update it. See |lorebin-edit|.
-:Lorebin link {source} [verb] {target} [flags]
-:Lorebin unlink {source} [verb] {target} [flags]
+:Lorebin edit {source} --link {target}
+:Lorebin edit {source} --unlink {target}
                      Connect two records or remove a link.
                      See |lorebin-link|.
 :Lorebin list [flags]
@@ -52,7 +53,7 @@ to pass the remaining arguments literally. >
                      Read a record, suggestion, draft, claim or project in
                      a split. See |lorebin-show|.
 :Lorebin timeline {ID} [flags]
-                     Read a timeline, record a check or plan one.
+                     Read a timeline, assess a fact or manage a plan.
                      See |lorebin-timeline|.
 :Lorebin remove {ID} [flags]
                      Preview or delete a local record. See |lorebin-remove|.
@@ -68,15 +69,17 @@ to pass the remaining arguments literally. >
 :Lorebin accept {ID} [flags]
 :Lorebin dismiss {ID} [flags]
                      Decide on a suggestion. See |lorebin-suggestions|.
-:Lorebin draft [flags]
+:Lorebin add {draft}
+:Lorebin remove {draft}
                      Submit or discard a draft. See |lorebin-drafts|.
 :Lorebin doctor [flags]
-                     Find broken links, cycles, invalid replacements,
-                     competing rules and unfinished next steps on closed
-                     tasks. Add --advice for missing evidence and reviews
-                     or --stale for changed conditions.
+                     Show findings in |quickfix| with the level fix,
+                     review or improve. Use --all for suggested actions
+                     or --json for the evidence and related tasks.
 :Lorebin sync [ID ...]
                      Refresh the index and report the counts of changes.
+:Lorebin sync --upgrade [--dry-run]
+                     Convert standalone 0.18 records. See |lorebin-index|.
 :Lorebin query {SQL}
 :Lorebin query --stdin
                      Run one read-only statement on the existing local
@@ -119,13 +122,14 @@ Neovim supplies the current buffer or the specified line range. >
 <
 Use a full 12-character ID such as k7mx4p9q2v8d, a unique prefix such as
 k7mx or a slug. Use full IDs in lasting references. Project IDs begin with
-p-, suggestion IDs with s-, draft IDs with d- and claim IDs with a-. For
-another project, use PROJECT/ID or a pair of slugs such as docs/slow-start.
+p-, suggestion IDs with s-, draft IDs with d- and claim IDs with c-. Older
+claims can start with a-. For another project, use PROJECT/ID or a pair of
+slugs such as docs/slow-start.
 See |lorebin-links| to follow repository links.
 
 Press <Tab> to complete commands, flags, types and IDs. With :Lorebin show,
-type p-, s-, d- or a- before <Tab> to complete project, suggestion, draft or
-claim IDs. In |quickfix| or on a line of a report, press <CR> to open the
+type p-, s-, d-, c- or a- before <Tab> to complete project, suggestion, draft
+or claim IDs. In |quickfix| or on a line of a report, press <CR> to open the
 record. In a report, <CR> on a suggestion, draft, claim or record from
 another project shows it in a split. Press q to close a
 read-only report.
@@ -154,9 +158,12 @@ Quote arguments that contain spaces. >
     :Lorebin add "Keep retries" --type rule --based-on retries
     :Lorebin add --type fact --file "src/test file.lua" -- "--tag is slow"
 <
---type TYPE          Choose task (default), note, fact or rule. A metric,
-                     command or producer implies a note.
---check              Look for likely duplicates first. If Lorebin finds
+--type TYPE          Choose task (default), note, fact or rule. A claim,
+                     metric, command or producer implies a note.
+--claim CLAIM        Cite the task you hold. See |lorebin-work|.
+--check passed|failed
+                     Record a check on a note with --claim.
+--unique             Look for likely duplicates first. If Lorebin finds
                      any, the plugin lists them and nothing is saved.
                      Review them with :Lorebin show ID before retrying.
 --message TEXT       Supply a Markdown body. Quote multiple words.
@@ -169,7 +176,7 @@ Quote arguments that contain spaces. >
 --review WHO         Require a human or independent review, or both,
                      before a task closes.
 --require-check      Require a passing check before a task closes.
---requires TASK      Name a task that must close first.
+--requires TASK      Name a task that must complete first.
 --link TARGET        Link the record. See |lorebin-link|.
 --draft              Save privately. See |lorebin-drafts|.
 --inbox              Submit for review. See |lorebin-suggestions|.
@@ -187,13 +194,15 @@ other links. For --verified and related options see |lorebin-timeline|.
                      Extend a claim. The default lease is 900 seconds.
 :Lorebin claim {claim} --release [--reason text]
                      Return the task to the queue.
-:Lorebin report {claim} [flags]
-                     Save a note for this attempt and open it. Use
+:Lorebin add {title} --claim {claim} [flags]
+                     Save a note that cites the task and open it. Use
                      --check passed or --check failed for a check you ran
                      and --metric NAME=NUMBER for a measurement.
 :Lorebin finish {claim} [flags]
                      Close the task or submit it for review. The message
-                     becomes its resolution.
+                     becomes its resolution. The default result is completed.
+                     Use --result cancelled to close the task and leave
+                     tasks that require it blocked.
 :Lorebin reopen {task}
                      Reopen a closed task.
 :Lorebin show {task} --handoff
@@ -201,15 +210,15 @@ other links. For --verified and related options see |lorebin-timeline|.
                      Add --json for the task revision and the commands
                      currently available to you in .result.commands.
 
-Press <Tab> after report, finish, claim --renew or claim --release to
-complete your claims. Supply a body for report or finish with --message
+Press <Tab> after --claim, finish, claim --renew or claim --release to
+complete your claims. Supply a body for add or finish with --message
 TEXT, --stdin or --edit. >
     :Lorebin claim slow
-    :Lorebin report a-0123456789ab --check passed -m "90 ms."
-    :Lorebin finish a-0123456789ab -m "The cache loads first."
+    :Lorebin add "Startup took 90 ms" --claim c-0123456789ab --check passed
+    :Lorebin finish c-0123456789ab -m "The cache loads first."
 <
-Use --revision HASH on claim --renew, report or finish to require the
-current task revision. Read the handoff again after reporting a check.
+Use --revision HASH on claim --renew, add with --claim or finish to require
+the current task revision. Read the handoff again after reporting a check.
 
 For human review, approve the work with :Lorebin accept TASK or return it
 with :Lorebin review TASK --request --message TEXT. If both reviews are
@@ -245,36 +254,40 @@ see |lorebin-link|.
 
 Use --append or --replace with --message TEXT or --stdin. Both --replace
 and --clear affect subsections too. Use --draft to save the change
-privately. See |lorebin-drafts|.
+privately. See |lorebin-drafts|. Use --dry-run to preview changes to a saved
+record without writing them.
 
 A suggestion or draft has no file to open, so supply a flag such as --title
 or --message. Lorebin refuses to edit a claimed or submitted task.
 
                                                         *lorebin-link*
-:Lorebin link SOURCE TARGET connects two records and reports the verb that
-Lorebin infers from their types. A rule linked to a fact assumes the fact.
-A task linked to a task waits for it. Supply a verb between the two IDs for
-a different meaning. >
-    :Lorebin link batch-limit memory-use --dry-run
-    :Lorebin link batch-limit memory-use --constraint
-    :Lorebin link new-limit batch-limit --supersedes
-    :Lorebin unlink batch-limit memory-use --constraint
-    :Lorebin unlink batch-limit memory-use
+:Lorebin edit SOURCE --link TARGET connects two records. Lorebin infers the
+verb from their types. A rule linked to a fact assumes the fact. A task
+linked to a task waits for it to complete. >
+    :Lorebin edit batch-limit --link memory-use --dry-run
+    :Lorebin edit batch-limit --constraint memory-use
+    :Lorebin edit new-limit --supersedes batch-limit
+    :Lorebin edit batch-limit --remove-constraint memory-use
+    :Lorebin edit batch-limit --unlink memory-use
 <
-Use --dry-run to preview the link. Only the source record changes. Save any
-edits to it first. Run :Lorebin link --help for the verbs.
+Use --dry-run to preview changes. Only the source record changes. Save any
+edits to it first. Repeat link options to change several links at once.
+Run :Lorebin edit --link --help for the verbs.
 
---constraint         A fact limits a rule.
---contradicts        Two facts conflict.
---supersedes         A note, fact or rule replaces another of the same
+--constraint FACT    A fact limits a rule.
+--contradicts FACT   Two facts conflict.
+--supersedes ID      A note, fact or rule replaces another of the same
                      type, subject and context.
 
-With add, supply a target after the flag, as in --constraint memory-use.
-With unlink, the flag clears just that property. Omit the flag to remove
-the link. Run :Lorebin doctor to find older fields that need conversion.
+Use these flags with add or edit. To clear a property and keep the link,
+use --remove-constraint, --remove-contradicts or --remove-supersedes with
+the target. If several links share a target, use --unlink TARGET
+--relation VERB to choose one.
 
-Use :Lorebin link FACT based-on NOTE@HASH to cite an exact revision, or
-:Lorebin link NOTE FACT@HASH to pin the fact a note supports.
+Use :Lorebin edit FACT --based-on NOTE@HASH to cite an exact note revision.
+Use :Lorebin edit NOTE --link FACT@STATEMENT to pin the statement a note
+supports. Run :Lorebin show ID --full --json for .result.record.revision
+and .result.memory.statement.
 
                                                         *lorebin-list*
 These lists open in |quickfix|, newest first.
@@ -292,7 +305,8 @@ These lists open in a split.
                      include records, drafts and archived suggestions.
 --needs-me           Suggestions, reviews and checks that need attention.
                      Supply versions with --tool and --dependency.
---inbox              Incoming suggestions.
+--inbox              Open tasks and incoming suggestions. Add --status
+                     pending for pending suggestions alone.
 --outbox             Suggestions you sent.
 --drafts             Private drafts in this checkout.
 
@@ -309,6 +323,10 @@ last update and show the time in quickfix, or -r for oldest first.
 --evidence           Compare the last check with current conditions.
 --trace              Follow links in both directions. Add --brief for IDs,
                      types and step counts. The default depth is two.
+--follow reasons|effects
+                     With --trace, follow evidence and prerequisites or
+                     find dependents.
+--leads QUESTION     With --follow, show related text separately.
 --depth N            Follow at most N links. Use 1 for direct neighbors.
 --relation VERB      List direct links, or filter a trace.
 
@@ -316,7 +334,7 @@ last update and show the time in quickfix, or -r for oldest first.
 After running a check, record the conditions that mattered. >
     :Lorebin timeline cache --verify --input % --dependency db=1
     :Lorebin show cache --evidence --dependency db=2
-    :Lorebin doctor --stale --dependency db=2 --limit 5
+    :Lorebin doctor --dependency db=2 --limit 5
 <
 :Lorebin timeline {ID}
                      Show past, present and planned actions.
@@ -324,10 +342,10 @@ After running a check, record the conditions that mattered. >
                      Record the UTC time, platform and available Git state
                      for a check you just ran. Supply every input and
                      version again.
-:Lorebin doctor --stale
-                     List records with changed conditions in this checkout.
-                     Use --since REV to require an input that differs from
-                     a Git revision or --limit N to cap the result count.
+:Lorebin doctor      Include changed conditions among the findings. Use
+                     --since REV to limit verification warnings to inputs
+                     that changed since a Git revision. Use --limit N to
+                     cap the result count.
 
 --tool NAME=VERSION  Record or compare a tool version.
 --dependency NAME=VERSION
@@ -350,8 +368,27 @@ the action ID, which you use to start, complete or cancel the check. >
     :Lorebin timeline cache --start ACTION --dependency db=2
     :Lorebin timeline cache --complete ACTION --note NOTE
 <
-Use --closed TASK to wait for a task or --due DATE for a date. Save any
-edits to the record first. The plugin reloads it after each change.
+Use --closed TASK to wait for a task to close, even by cancellation, or
+--due DATE for a date. Save any edits to the record first. The plugin
+reloads it after each change.
+
+Use the timeline to record a judgment or change a decision. >
+    :Lorebin timeline FACT --assess consistent --note NOTE
+    :Lorebin timeline FACT --withdraw --assessment ACTION --reason "Wrong run"
+    :Lorebin timeline RULE --hold --reason "Review pending"
+    :Lorebin timeline RULE --release HOLD
+<
+--assess JUDGMENT    Compare a note with a fact. Choose consistent,
+                     contrary or inconclusive. Use --note NOTE@HASH to
+                     require a specific note revision.
+--withdraw           Withdraw a note, fact or rule. Add --assessment ACTION
+                     on a fact to retract only that assessment.
+--hold               Pause a rule. The plugin reports the hold ID.
+--release HOLD       Release that hold.
+--fallback block|BASE
+                     When holding or withdrawing an exception, block
+                     selection or allow a specific base approval.
+--reason TEXT        Explain the decision.
 
                                                       *lorebin-recall*
 Place the cursor on a line in a project file and run :Lorebin recall.
@@ -374,6 +411,9 @@ matches, spelling corrections and skipped projects. >
     :Lorebin recall startup --connected --depth 2
     :Lorebin recall -- --json
 <
+--expand             Search again using words from the top matches in an
+                     unfiltered local query. Quickfix shows the shared
+                     words in entries labeled Text lead.
 --broad              Include weaker matches and show why each one matched.
                      Superseded records lead to current replacements.
 --brief              Keep one main passage per record.
@@ -422,6 +462,11 @@ checkout and attachments in the record directory block removal and appear
 in |quickfix|. Check other projects and checkouts separately. Use
 --revision HASH to require a specific revision.
 
+Lorebin also blocks deletion if the record replaced an older one. The
+plugin lists each older record in |quickfix| and skips the confirmation.
+Use :Lorebin timeline ID --withdraw to retire the replacement or
+:Lorebin edit ID --unlink OLD to undo the link.
+
 :Lorebin remove ID checks the record again and asks you to confirm its full
 ID and title. Cancel is the default. Removal stops if the buffer has unsaved
 edits or the file changes on disk during confirmation. After deletion, the
@@ -442,6 +487,11 @@ the IDs to check the whole checkout after a merge or branch switch.
 Wait for the report before querying. Queries show tab-separated results. >
     :Lorebin query "SELECT kind, count(*) FROM records GROUP BY kind"
 <
+To upgrade standalone 0.18 records, stop writers and back up the entire
+.lorebin/ directory. Preview the changes with :Lorebin sync --upgrade
+--dry-run. Run :Lorebin sync --upgrade to convert the records, then run
+:Lorebin doctor to review the results.
+
                                                       *lorebin-drafts*
 Add --draft to add or edit to save a change in this checkout without
 publishing it. The plugin reports the draft ID.
@@ -450,12 +500,13 @@ publishing it. The plugin reports the draft ID.
                      List the drafts in this checkout.
 :Lorebin show {ID}   Read a draft.
 :Lorebin edit {ID} [--title text] [--message text]
-                     Change a draft's title or add notes to it.
-:Lorebin draft --submit {ID}
+                     Change a draft's title or replace its body.
+:Lorebin add {draft}
                      Save the draft as a record and open it. Add --inbox
                      to send a new draft for review instead.
-:Lorebin draft --discard {ID}
-                     Delete the draft.
+:Lorebin remove {draft}
+                     Discard the draft immediately. Use its full d- ID
+                     without any other options.
 
 A draft made with edit changes that record on submission. Save any edits to
 the record first. Submission fails if the record changed after you made the
@@ -500,12 +551,12 @@ Run :Lorebin sync to fetch the latest snapshot.
                                                  *lorebin-suggestions*
 :Lorebin add {title} --inbox [flags]
                      Suggest a task, note, fact or rule for this project.
-                     Use --check to look for duplicates first.
+                     Use --unique to look for duplicates first.
 :Lorebin add {title} --to {PROJECT} --source {ID} [flags]
                      Send a suggestion to a directly connected project.
                      Supply a local source ID and a body with --message,
                      --stdin or --edit.
-:Lorebin list --inbox
+:Lorebin list --inbox --status pending
 :Lorebin list --outbox
                      List pending incoming or sent suggestions.
 :Lorebin show ID --full
