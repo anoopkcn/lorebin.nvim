@@ -114,14 +114,21 @@ local function remove(request)
     if request.json and dry_run then return results.display(root, raw, true) end
     if results.show_removal_blockers(root, preview, request.json and raw) then return end
     local label = preview.id .. "  " .. preview.title
-    if dry_run then return info("Would remove " .. label .. "\nRevision: " .. preview.revision) end
+    local attachments = ""
+    if #preview.attachments > 0 then
+        attachments = "\nAttachments to delete:\n  " .. table.concat(preview.attachments, "\n  ")
+    end
+    if dry_run then return info("Would remove " .. label .. "\nRevision: " .. preview.revision .. attachments) end
 
     local buf = project.checked_buffer(root, project.record_path(preview.id))
-    if vim.fn.confirm("Permanently remove " .. label .. "?", "&Cancel\n&Remove", 1) ~= 2 then return end
+    if vim.fn.confirm("Permanently remove " .. label .. "?" .. attachments, "&Cancel\n&Remove", 1) ~= 2 then return end
     local result, output = cli.run(root, { "remove", "--revision", preview.revision, "--", preview.id })
     if result.removed and buf ~= -1 then vim.api.nvim_buf_delete(buf, {}) end
     if request.json then return results.display(root, output, true) end
-    if not result.removed then return results.show_removal_blockers(root, result) end
+    if not result.removed then
+        if results.show_removal_blockers(root, result) then return end
+        error("Lorebin did not remove " .. result.id .. ". Check the CLI version.", 0)
+    end
     info("Removed " .. label)
 end
 

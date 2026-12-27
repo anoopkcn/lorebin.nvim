@@ -245,11 +245,13 @@ Before accepting, check `:Lorebin recall --similar --id ID` and `:Lorebin policy
 
 ## Remove a record
 
-Run `:Lorebin remove ID --dry-run` to preview a deletion. References in this checkout and attachments in the record directory block removal and appear in quickfix. Check other projects and checkouts separately.
+Run `:Lorebin remove ID --dry-run` to preview a deletion. References in this checkout block removal and appear in quickfix. They include mentions in other records and their attachments. Check other projects and checkouts separately.
 
 If the record replaced another record, removal could make the older record current again. Lorebin blocks deletion and the plugin lists each older record in quickfix. Use `:Lorebin timeline ID --withdraw` to retire the replacement or `:Lorebin edit ID --unlink OLD` to undo the link.
 
-Run `:Lorebin remove ID` to delete the record. The plugin asks you to confirm its full ID and title. It stops if the record buffer has unsaved edits or the file changes on disk during confirmation. After deletion, the plugin closes the record buffer.
+Run `:Lorebin remove ID` to delete the record. This also deletes every attachment in the record directory, and the project history keeps no copy of them. The plugin asks you to confirm the record's full ID and title and lists the attachments. The dry run shows the same list. Removal stops if the record buffer has unsaved edits or the file changes on disk during confirmation. After deletion, the plugin closes the record buffer.
+
+Lorebin 0.22.0 and earlier refuse to remove a record that has attachments. With those versions, the plugin reports that Lorebin did not remove the record. Move the attachments out of the record directory first.
 
 ## Work in a shared project
 

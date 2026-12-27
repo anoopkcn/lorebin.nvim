@@ -63,10 +63,6 @@ function M.show_removal_blockers(root, report, json)
     for _, ref in ipairs(report.references) do
         items[#items + 1] = item(root, ref.path, ref.line, "Reference to " .. report.id)
     end
-    for _, name in ipairs(report.attachments) do
-        local path = vim.fs.joinpath(".lorebin", "records", report.id, name)
-        items[#items + 1] = item(root, path, 1, "Attachment of " .. report.id)
-    end
     for _, id in ipairs(report.replaces) do
         items[#items + 1] = item(root, project.record_path(id), 1, report.id .. " replaces " .. id)
     end

@@ -773,28 +773,45 @@ end
 local function test_remove(task, id)
     local attachment = fn.fnamemodify(task, ":h") .. "/evidence.txt"
     fn.writefile({ "Evidence" }, attachment)
-    local blocked = qf("remove " .. id .. " --dry-run", 2)
-    assert(blocked[1].lnum == 2 and blocked[1].text:find("Reference"))
-    assert(api.nvim_buf_get_name(blocked[2].bufnr) == attachment)
-    assert(fn.filereadable(task) == 1 and fn.filereadable(attachment) == 1)
+    for _, suffix in ipairs({ " --dry-run", "" }) do
+        local blocked = qf("remove " .. id .. suffix, 1)
+        assert(blocked[1].lnum == 2 and blocked[1].text:find("Reference"))
+        assert(fn.filereadable(task) == 1 and fn.filereadable(attachment) == 1)
+    end
 
     run('add --type fact "Temporary draft" --slug disposable')
     local buf, filename = api.nvim_get_current_buf(), api.nvim_buf_get_name(0)
     local draft = fn.expand("%:p:h:t")
     assert(completes("remove ", draft) and completes("remove disposable --", "--dry-run"))
     run("remove disposable --dry-run", "Would remove " .. draft)
+    assert(not notified("Attachments"))
+    fn.writefile({ "Evidence", draft }, attachment)
+    local mention = qf("remove disposable --dry-run", 1)[1]
+    assert(api.nvim_buf_get_name(mention.bufnr) == attachment and mention.lnum == 2)
+    assert(fn.delete(attachment) == 0)
+    local folder = fn.fnamemodify(filename, ":h")
+    fn.mkdir(folder .. "/runs")
+    fn.writefile({ "Passed" }, folder .. "/runs/log.txt")
+    fn.writefile({ "Evidence" }, folder .. "/evidence.txt")
+    local function lists_attachments(text)
+        return text:find("\nAttachments to delete:\n", 1, true) and text:find("\n  evidence.txt", 1, true)
+            and text:find("\n  runs", 1, true)
+    end
+    run("remove disposable --dry-run", "Would remove " .. draft)
+    assert(lists_attachments(messages[1][1]), messages[1][1])
     run("remove disposable --revision wrong", "Revision changed")
     api.nvim_buf_set_lines(buf, -1, -1, false, { "Unsaved" })
     run("remove disposable", "Save")
     vim.cmd("edit!")
     local confirm = fn.confirm
     fn.confirm = function(prompt, _, default)
-        assert(prompt:find(draft, 1, true) and prompt:find("Temporary draft"))
+        assert(prompt:find(draft, 1, true) and prompt:find("Temporary draft") and lists_attachments(prompt))
         assert(default == 1)
         return default
     end
     run("remove disposable")
     assert(fn.filereadable(filename) == 1 and api.nvim_buf_is_valid(buf))
+    assert(fn.filereadable(folder .. "/evidence.txt") == 1)
     fn.confirm = function()
         fn.writefile({ "", "External edit" }, filename, "a")
         return 2
@@ -804,7 +821,7 @@ local function test_remove(task, id)
     vim.cmd("edit!")
     fn.confirm = function() return 2 end
     run("remove disposable", "Removed " .. draft)
-    assert(fn.filereadable(filename) == 0 and not api.nvim_buf_is_valid(buf))
+    assert(fn.isdirectory(folder) == 0 and not api.nvim_buf_is_valid(buf))
     qf('recall "Temporary draft" --local', 0)
 
     run('add --type fact "Another draft" --slug another')
