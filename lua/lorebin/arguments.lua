@@ -110,7 +110,9 @@ end
 local overloaded = {
     add = { "--review", "--evidence", "--scope" },
     timeline = { "--release" },
+    list = { "--status" },
 }
+local statuses = { "pending", "accepting", "accepted", "dismissed", "withdrawn" }
 local values = {
     ["--verified"] = { "now" },
     ["--format"] = { "markdown" },
@@ -269,7 +271,6 @@ local selectors = {
     closed = function(item) return item.group == "records" and item.type == "task" end,
     submitted = function(item) return item.group == "tasks" and item.status == "submitted" end,
     draft = function(item) return item.group == "drafts" end,
-    suggestion = function(item) return item.group == "suggestions" end,
     received = function(item)
         return item.group == "suggestions" and item.direction == "received" and item.status == "pending"
     end,
@@ -322,6 +323,13 @@ local function ids(request, ...)
     return choose(found)
 end
 
+local function suggestions(request)
+    local filters = {}
+    for _, status in ipairs(statuses) do vim.list_extend(filters, { "--status", status }) end
+    local ok, result = pcall(listing, request, unpack(filters))
+    return choose(ok and result)
+end
+
 local function identified(request, lead)
     local args, sub = request.args, request.sub
     local prev = args[#args]
@@ -330,7 +338,7 @@ local function identified(request, lead)
         or (sub == "show" and vim.startswith(lead, "p-")) then
         return projects(request)
     elseif sub == "sync" or vim.tbl_contains(references, prev) then
-        if prev == "--id" and vim.startswith(lead, "s-") then return ids(request, "suggestion") end
+        if prev == "--id" and vim.startswith(lead, "s-") then return suggestions(request) end
         return ids(request, "record")
     elseif prev == "--fallback" then
         return vim.list_extend({ "block" }, ids(request, "rule"))
@@ -357,7 +365,7 @@ local function identified(request, lead)
         return has("--request") and ids(request, "received", "submitted") or ids(request, "received")
     elseif sub == "show" or sub == "edit" or sub == "remove" then
         if sub ~= "remove" and vim.startswith(lead, "s-") then
-            return ids(request, sub == "edit" and "received" or "suggestion")
+            return sub == "edit" and ids(request, "received") or suggestions(request)
         end
         return ids(request, vim.startswith(lead, "d-") and "draft" or "record")
     elseif sub == "timeline" then
@@ -380,8 +388,7 @@ local function candidates(request, lead)
     elseif prev == "--type" then
         return sub == "policy" and { "task", "note" } or types
     elseif prev == "--status" and sub ~= "project" and sub ~= "skill" then
-        return sub == "list" and { "pending", "accepting", "accepted", "dismissed", "withdrawn" }
-            or { "open", "closed" }
+        return sub == "list" and statuses or { "open", "closed" }
     elseif prev == "--agent" then
         return sub == "skill" and { "codex", "claude", "pi", "antigravity", "opencode" } or {}
     elseif prev == "--review" and sub == "add" then

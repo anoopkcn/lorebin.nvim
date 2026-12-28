@@ -218,7 +218,7 @@ local function writes(request)
 end
 
 local function lists_files(options)
-    if options["--drafts"] or options["--inbox"] or options["--outbox"] then return false end
+    if options["--drafts"] or options["--inbox"] or options["--outbox"] or options["--status"] then return false end
     return options["--records"] or options["--ready"] or options["--mine"] or options["--blocked"]
         or (options["--type"] == "task" and not options["--needs-me"])
 end

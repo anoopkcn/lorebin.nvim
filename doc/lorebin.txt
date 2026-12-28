@@ -3,7 +3,7 @@
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
 or later and the Lorebin CLI. The plugin uses JSON version 4 and has been
-tested with Lorebin 0.22.0. Saving a RECORD.md file updates that record in the
+tested with Lorebin 0.22.2. Saving a RECORD.md file updates that record in the
 local index. See |lorebin-index|.
 
 Upgrade the plugin and CLI together. In a shared project, upgrade the host
@@ -302,12 +302,14 @@ These lists open in |quickfix|, newest first.
 These lists open in a split.
 
 (no flags)           Open tasks and incoming suggestions. Use --all to
-                     include records, drafts and archived suggestions.
+                     include records, drafts and suggestions you sent.
 --needs-me           Suggestions, reviews and checks that need attention.
                      Supply versions with --tool and --dependency.
 --inbox              Open tasks and incoming suggestions. Add --status
                      pending for pending suggestions alone.
 --outbox             Suggestions you sent.
+--status STATUS      Suggestions with this status, both incoming and sent.
+                     See |lorebin-suggestions|.
 --drafts             Private drafts in this checkout.
 
 Use --tag, --file and --limit to narrow a list. Use --updated to sort by the
@@ -590,8 +592,10 @@ Run :Lorebin sync to fetch the latest snapshot.
 :Lorebin accept --automatic [--dry-run]
                      Apply the automatic acceptance rules.
 
-Use --all with --inbox or --outbox to include completed items. Use --status
-to filter by pending, accepting, accepted, dismissed or withdrawn. Use
+Lists leave out accepted, dismissed and withdrawn suggestions, even with
+--all. Use :Lorebin list --status dismissed to see dismissed ones. The
+other values are pending, accepting, accepted and withdrawn. Repeat --status
+to combine them, and add --inbox or --outbox to choose a direction. Use
 --resubmit with add to retry a dismissed suggestion.
 
 You can use --stdin instead of --message with review. Use --reviewer NAME to

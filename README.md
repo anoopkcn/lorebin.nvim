@@ -4,7 +4,7 @@ Run [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim. Replace `lorebin` 
 
 ## Install
 
-You need Neovim 0.13 or later and the Lorebin CLI on your `PATH`. This version of the plugin uses JSON version 4 and has been tested with Lorebin 0.22.0. If you used an earlier release, see [Upgrade to Lorebin 0.22](#upgrade-to-lorebin-022).
+You need Neovim 0.13 or later and the Lorebin CLI on your `PATH`. This version of the plugin uses JSON version 4 and has been tested with Lorebin 0.22.2. If you used an earlier release, see [Upgrade to Lorebin 0.22](#upgrade-to-lorebin-022).
 
 To install with Git, add this line to `init.lua` and restart Neovim.
 
@@ -104,7 +104,7 @@ Neovim can supply the current file, line number or buffer contents.
 
 | Command | Result |
 |---|---|
-| `:Lorebin list` | Open tasks and incoming suggestions in a split. Add `--all` to include records, drafts and archived suggestions. |
+| `:Lorebin list` | Open tasks and incoming suggestions in a split. Add `--all` to include records, drafts and suggestions you sent. |
 | `:Lorebin list --needs-me` | Suggestions, reviews and planned checks that need attention. |
 | `:Lorebin list --type task` | Open tasks, their claims and their review state in quickfix. Use `--ready`, `--mine` or `--blocked` to narrow the list. |
 | `:Lorebin list --records` | Notes, facts, rules and closed tasks in quickfix, newest first. |
@@ -229,6 +229,7 @@ A draft made with `edit ID --draft` changes that record when you submit it. Save
 | `:Lorebin add "The cache is empty" --type fact --inbox --unique` | Suggest a fact for this project after checking for duplicates. |
 | `:Lorebin add "Check startup" --to PROJECT --source ID -m "The cache is empty."` | Send a suggestion to a directly connected project. Supply a local source ID and a body. |
 | `:Lorebin list --inbox` | List open tasks and incoming suggestions. Use `--status pending` for pending suggestions alone or `--outbox` for sent ones. |
+| `:Lorebin list --status dismissed` | List dismissed suggestions, both incoming and sent. Repeat `--status` to include `accepted` or `withdrawn` ones. |
 | `:Lorebin show ID --full` | Read a suggestion and its evidence. |
 | `:Lorebin show ID --history` | Read the exchange in order. |
 | `:Lorebin edit ID --add-tag TAG` | Change local labels. Use `--title` or `-m` to change a pending suggestion from this project. |
@@ -293,6 +294,8 @@ Update the plugin and CLI together. For shared projects, upgrade the host and al
 Every checkout needs a `.lorebin/id` file. If an existing checkout lacks one, restore it from the same project. Running `:Lorebin project --init` without that file creates a new project identity.
 
 For a standalone project with 0.18 records, stop writers and back up the entire `.lorebin/` directory. Preview the conversion with `:Lorebin sync --upgrade --dry-run`. Run `:Lorebin sync --upgrade` to convert the records, then run `:Lorebin doctor`.
+
+Lorebin 0.22.2 leaves accepted, dismissed and withdrawn suggestions out of `list --all`, `list --inbox --all` and `list --outbox --all`. Use `list --status` in keymaps that looked for them. With an earlier CLI, `Tab` does not complete suggestion IDs after `show` or `recall --similar --id`.
 
 Update keymaps that use the old commands.
 
