@@ -93,7 +93,9 @@ to pass the remaining arguments literally. >
 :Lorebin serve [flags]
                      Host a shared project in a terminal split.
 :Lorebin completion bash|zsh|fish
-                     Show the completion script for a shell.
+                     Show the completion script for a shell. With a CLI
+                     later than 0.22.2, add --line TEXT to see suggestions
+                     for a partly typed command.
 
 Use --root DIR to select a checkout. Otherwise the plugin looks for the
 nearest .lorebin/ above the current file. It uses the working directory

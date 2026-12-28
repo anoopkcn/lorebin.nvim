@@ -73,7 +73,7 @@ local flags = {
     skill = { "--setup", "--status", "--remove", "--hook", "--agent", "--project", "--no-hook", "--dry-run",
         "--force" },
     serve = { "--listen", "--restore" },
-    completion = {},
+    completion = { "--line" },
 }
 for name, shared in pairs({
     add = { body, links, verification },
@@ -390,6 +390,8 @@ local function candidates(request, lead)
         return sub == "policy" and { "task", "note" } or types
     elseif prev == "--status" and sub ~= "project" and sub ~= "skill" then
         return sub == "list" and statuses or { "open", "closed" }
+    elseif sub == "completion" and prev == "--line" then
+        return {}
     elseif prev == "--agent" then
         return sub == "skill" and { "codex", "claude", "pi", "antigravity", "opencode" } or {}
     elseif prev == "--review" and sub == "add" then
