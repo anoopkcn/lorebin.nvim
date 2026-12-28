@@ -529,6 +529,8 @@ draft.
 :Lorebin project --fork             Assign an independent project ID.
 :Lorebin project --connections      Show suggested and enabled connections.
 :Lorebin project --connect ID       Enable a connection from this checkout.
+                                    Add -m TEXT to say what this project uses
+                                    from the other one.
 :Lorebin project --disconnect ID    Disable a connection.
 :Lorebin project --scope [MODE]     Show or set connected or local recall.
 :Lorebin project --join URL         Join a shared project.

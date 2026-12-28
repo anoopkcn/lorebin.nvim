@@ -156,7 +156,7 @@ Use `:Lorebin edit FACT --based-on NOTE@HASH` to cite an exact note revision. Us
 
 Use `--expand` on an unfiltered local query to search again using words from the top matches. Quickfix marks these results as `Text lead` and shows the shared words. Use `--broad` for weaker matches and the reason each record matched. Use `--brief` for one passage per record or `--titles` for IDs and titles only. The quickfix title reports any omitted passages.
 
-Recall searches this checkout by default. Use `--connected`, `--project` or `--global` to search other projects, or change the default with `:Lorebin project --scope connected`. Run `:Lorebin project --list` for registered projects and `:Lorebin project --connect PROJECT` to enable a connection.
+Recall searches this checkout by default. Use `--connected`, `--project` or `--global` to search other projects, or change the default with `:Lorebin project --scope connected`. Run `:Lorebin project --list` for registered projects and `:Lorebin project --connect PROJECT` to enable a connection. Add `-m "Parses ISO dates"` to say what this project uses from the other one. `:Lorebin project --connections` shows these descriptions.
 
 These lookups open a report in a split instead.
 

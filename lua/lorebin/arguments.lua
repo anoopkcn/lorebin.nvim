@@ -64,7 +64,7 @@ local flags = {
     finish = { "--commit", "--revision", "--result" },
     reopen = { "--revision" },
     resolve = { "--context" },
-    project = {},
+    project = { "--message" },
     policy = { "--acceptance", "--from", "--type", "--require", "--checks", "--offline", "--grant", "--role",
         "--revoke" },
     sync = { "--upgrade", "--dry-run" },
