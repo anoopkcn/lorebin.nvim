@@ -242,6 +242,12 @@ local function test_cli()
     assert(lead.bufnr == api.nvim_get_current_buf() and lead.lnum == fn.search("Geological", "n"))
     assert(lead.text:find("Text lead  New deposits") and lead.text:find("purple"))
     vim.cmd.close()
+    vim.cmd.new()
+    api.nvim_buf_set_lines(0, 0, -1, false, { "The question is still open.", "Look for quartz." })
+    run(root_arg .. " add Minerals --stdin")
+    assert(qf("recall --local --status open quartz", 1)[1].lnum == fn.search("Look for quartz", "n"))
+    vim.cmd.close()
+    vim.cmd("bwipeout!")
 end
 
 local function test_completion()

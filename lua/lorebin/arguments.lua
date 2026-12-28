@@ -111,6 +111,7 @@ local overloaded = {
     add = { "--review", "--evidence", "--scope" },
     timeline = { "--release" },
     list = { "--status" },
+    recall = { "--status" },
 }
 local statuses = { "pending", "accepting", "accepted", "dismissed", "withdrawn" }
 local values = {
