@@ -2,9 +2,8 @@
 
                                                              *lorebin*
 Lorebin opens a project's Markdown records in Neovim. It needs Neovim 0.13
-or later and the Lorebin CLI. The plugin uses JSON version 4 and has been
-tested with Lorebin 0.22.2. Saving a RECORD.md file updates that record in the
-local index. See |lorebin-index|.
+or later and Lorebin 0.22.6 or later. The plugin uses JSON version 4. Saving a
+RECORD.md file updates that record in the local index. See |lorebin-index|.
 
 Upgrade the plugin and CLI together. In a shared project, upgrade the host
 and all clients together. Restore a missing .lorebin/id from the same
@@ -23,7 +22,8 @@ to pass the remaining arguments literally. >
     :Lorebin --root "../other project" list --records --json
 <
                                                               *:Lorebin*
-:Lorebin             Show the CLI command menu.
+:Lorebin             Show open goals with their prerequisites. This is the
+                     same as :Lorebin tree. See |lorebin-tree|.
 :Lorebin --help --all
                      Show every command and option.
 :Lorebin help [command]
@@ -31,7 +31,7 @@ to pass the remaining arguments literally. >
                      command effects, options and examples.
 :Lorebin {command} --help
                      Show help for a command or view, such as
-                     :Lorebin show --trace --help. -h also works.
+                     :Lorebin edit --link --help. -h also works.
 :Lorebin --version   Print the CLI version.
 :Lorebin project --init
                      Initialize the current working directory.
@@ -55,6 +55,12 @@ to pass the remaining arguments literally. >
 :Lorebin show {ID} [flags]
                      Read a record, suggestion, draft, claim or project in
                      a split. See |lorebin-show|.
+:Lorebin tree [ID] [flags]
+                     Show task prerequisites or follow links from a record.
+                     See |lorebin-tree|.
+:Lorebin context [ID or question] [flags]
+                     Resume a task or search this checkout.
+                     See |lorebin-context|.
 :Lorebin timeline {ID} [flags]
                      Read a timeline, assess a fact or manage a plan.
                      See |lorebin-timeline|.
@@ -96,9 +102,8 @@ to pass the remaining arguments literally. >
 :Lorebin serve [flags]
                      Host a shared project in a terminal split.
 :Lorebin completion bash|zsh|fish
-                     Show the completion script for a shell. With a CLI
-                     later than 0.22.2, add --line TEXT to see suggestions
-                     for a partly typed command.
+                     Show the completion script for a shell. Add --line
+                     TEXT to see suggestions for a partly typed command.
 
 Use --root DIR to select a checkout. Otherwise the plugin looks for the
 nearest .lorebin/ above the current file. It uses the working directory
@@ -210,10 +215,10 @@ other links. For --verified and related options see |lorebin-timeline|.
                      tasks that require it blocked.
 :Lorebin reopen {task}
                      Reopen a closed task.
-:Lorebin show {task} --handoff
-                     Read an open task's progress and next step.
-                     Add --json for the task revision and the commands
-                     currently available to you in .result.commands.
+:Lorebin context {task}
+                     Read an open task's progress and next step. Add
+                     --json for the revision in .result.work.revision and
+                     the commands available to you in .result.commands.
 
 Press <Tab> after --claim, finish, claim --renew or claim --release to
 complete your claims. Supply a body for add or finish with --message
@@ -223,7 +228,7 @@ TEXT, --stdin or --edit. >
     :Lorebin finish c-0123456789ab -m "The cache loads first."
 <
 Use --revision HASH on claim --renew, add with --claim or finish to require
-the current task revision. Read the handoff again after reporting a check.
+the current task revision. Run context again after reporting a check.
 
 For human review, approve the work with :Lorebin accept TASK or return it
 with :Lorebin review TASK --request --message TEXT. If both reviews are
@@ -306,8 +311,8 @@ These lists open in |quickfix|, newest first.
 
 These lists open in a split.
 
-(no flags)           Open tasks and incoming suggestions. Use --all to
-                     include records, drafts and suggestions you sent.
+(no flags)           Open tasks, incoming suggestions and recent records.
+                     Use --all to include drafts and suggestions you sent.
 --needs-me           Suggestions, reviews and checks that need attention.
                      Supply versions with --tool and --dependency.
 --inbox              Open tasks and incoming suggestions. Add --status
@@ -319,6 +324,7 @@ These lists open in a split.
 
 Use --tag, --file and --limit to narrow a list. Use --updated to sort by the
 last update and show the time in quickfix, or -r for oldest first.
+You can type :Lorebin ls instead of :Lorebin list.
 
                                                         *lorebin-show*
 --brief              Show a short summary.
@@ -328,14 +334,36 @@ last update and show the time in quickfix, or -r for oldest first.
 --history            List saved revisions or the exchange on a suggestion.
 --references         List mentions in this checkout in |quickfix|.
 --evidence           Compare the last check with current conditions.
---trace              Follow links in both directions. Add --brief for IDs,
-                     types and step counts. The default depth is two.
+
+                                                        *lorebin-tree*
+:Lorebin tree opens a split with each open goal and the tasks it requires
+below it. Use --all to include closed tasks or --type task with an ID to
+start at one task. :Lorebin without a command shows the same tree.
+
+:Lorebin tree ID follows links from any record in both directions. The
+default depth is two. >
+    :Lorebin tree cache --follow reasons
+    :Lorebin tree cache --relation assumes --depth 1
+<
+--brief              Show IDs and types only.
 --follow reasons|effects
-                     With --trace, follow evidence and prerequisites or
-                     find dependents.
+                     Follow evidence and prerequisites or find dependents.
 --leads QUESTION     With --follow, show related text separately.
 --depth N            Follow at most N links. Use 1 for direct neighbors.
---relation VERB      List direct links, or filter a trace.
+--relation VERB      Follow only links with this verb.
+--limit N            Show at most N entries.
+
+                                                     *lorebin-context*
+:Lorebin context     Resume the only open task or list the choices.
+:Lorebin context {ID}
+                     Show a task's progress and next step, or a record's
+                     reasons, effects and open issues.
+:Lorebin context {question}
+                     Search this checkout.
+
+--file PATH          Include records for a file. Use % for this file.
+--context KEY=VALUE  Supply a condition or version.
+--all                List every record and reason instead of counts.
 
                                                     *lorebin-timeline*
 After running a check, record the conditions that mattered. >
@@ -533,6 +561,13 @@ draft.
 :Lorebin project --discover DIR     Register projects in or below DIR.
 :Lorebin project --prefer DIR       Select the checkout for external reads.
 :Lorebin project --forget DIR       Remove a checkout from the registry.
+:Lorebin project --slug NAME        Name this project. The name stays the
+                                    same when the folder moves.
+:Lorebin project --remove-slug      Use the folder name again.
+:Lorebin project --prune [--dry-run]
+                                    Recover drafts from removed worktrees
+                                    now instead of on the next write. Run
+                                    this in the primary checkout.
 :Lorebin project --fork             Assign an independent project ID.
 :Lorebin project --connections      Show suggested and enabled connections.
 :Lorebin project --connect ID       Enable a connection from this checkout.

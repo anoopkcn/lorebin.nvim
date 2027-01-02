@@ -4,7 +4,7 @@ Run [Lorebin](https://github.com/anoopkcn/lorebin) in Neovim. Replace `lorebin` 
 
 ## Install
 
-You need Neovim 0.13 or later and the Lorebin CLI on your `PATH`. This version of the plugin uses JSON version 4 and has been tested with Lorebin 0.22.2. If you used an earlier release, see [Upgrade to Lorebin 0.22](#upgrade-to-lorebin-022).
+You need Neovim 0.13 or later and the Lorebin CLI on your `PATH`. This version of the plugin uses JSON version 4 and needs Lorebin 0.22.6 or later. If you used an earlier release, see [Upgrade to Lorebin 0.22](#upgrade-to-lorebin-022).
 
 To install with Git, add this line to `init.lua` and restart Neovim.
 
@@ -59,7 +59,7 @@ Add `--review human`, `--review independent` or `--review both` to a new task to
 
 For an independent review, another worker takes the task with `:Lorebin claim --review`. Report a passing check and finish the claim to approve the work. To return it for changes, report a failed check and release the claim.
 
-Use `:Lorebin show TASK --handoff --json` to see the current task revision and the commands available to you. You can pass `--revision HASH` when renewing a claim, reporting a check or finishing work. Read the handoff again after reporting a check.
+Use `:Lorebin context TASK` to resume a task. It shows the last progress, the next step and anything to review first. Without an ID, it opens the only open task or lists the tasks you can choose from. Add `--json` to see the task revision in `.result.work.revision` and the commands available to you in `.result.commands`. You can pass `--revision HASH` when renewing a claim, reporting a check or finishing work. Run `context` again after reporting a check.
 
 **A claimed or submitted task is read-only in Neovim.** Lorebin ties claims and submissions to the task's revision, so editing the Markdown would invalidate them. Record progress with `add TITLE --claim CLAIM` and the outcome with `finish`. The plugin unlocks the buffer when `:Lorebin` ends the claim or review. If it ends another way, run `:edit` to check again.
 
@@ -71,7 +71,7 @@ The leading slash refers to the Git root even when the Lorebin project is in a s
 
 ## Enter commands
 
-Run `:Lorebin` to see the CLI menu and `:Lorebin --help --all` for every option. Use `:Lorebin help add` for one command or `:Lorebin show --trace --help` for a specific view. Add `--json` to `:Lorebin help` or `:Lorebin help COMMAND` to inspect command effects, options and examples.
+Run `:Lorebin` to see open goals with their prerequisites below them, `:Lorebin help` for the CLI menu and `:Lorebin --help --all` for every option. Use `:Lorebin help add` for one command or `:Lorebin edit --link --help` for a specific view. Add `--json` to `:Lorebin help` or `:Lorebin help COMMAND` to inspect command effects, options and examples.
 
 Press `Tab` to complete commands, flags, types and IDs. Press `Enter` in quickfix or on a line of a report to open the record. In a report, `Enter` on a suggestion, draft, claim or record from another project shows it in a split, and `q` closes the report.
 
@@ -104,7 +104,8 @@ Neovim can supply the current file, line number or buffer contents.
 
 | Command | Result |
 |---|---|
-| `:Lorebin list` | Open tasks and incoming suggestions in a split. Add `--all` to include records, drafts and suggestions you sent. |
+| `:Lorebin` or `:Lorebin tree` | Open goals in a split, with the tasks each one requires below it. Add `--all` to include closed tasks. |
+| `:Lorebin list` | Open tasks, incoming suggestions and recent records in a split. Add `--all` to include drafts and suggestions you sent. `:Lorebin ls` does the same. |
 | `:Lorebin list --needs-me` | Suggestions, reviews and planned checks that need attention. |
 | `:Lorebin list --type task` | Open tasks, their claims and their review state in quickfix. Use `--ready`, `--mine` or `--blocked` to narrow the list. |
 | `:Lorebin list --records` | Notes, facts, rules and closed tasks in quickfix, newest first. |
@@ -113,8 +114,9 @@ Neovim can supply the current file, line number or buffer contents.
 | `:Lorebin show ID` | A summary of a record, suggestion, draft, claim or project. Use `--brief` for a short summary, `--full` for the complete item or `--format markdown` for the stored Markdown. |
 | `:Lorebin show ID --history` | Saved revisions. Read one with `:Lorebin show ID --revision HASH --format markdown`. |
 | `:Lorebin show ID --references` | Mentions in source files and records of this checkout, in quickfix. |
-| `:Lorebin show ID --trace` | Links in both directions, up to two steps by default. Use `--depth 1` for direct neighbors or `--relation VERB` to follow one kind of link. |
-| `:Lorebin show ID --trace --follow reasons` | Evidence and prerequisites. Use `--follow effects` for dependents. Add `--leads QUESTION` to see related text separately. |
+| `:Lorebin tree ID` | Links in both directions, up to two steps by default. Use `--depth 1` for direct neighbors or `--relation VERB` to follow one kind of link. |
+| `:Lorebin tree ID --follow reasons` | Evidence and prerequisites. Use `--follow effects` for dependents. Add `--leads QUESTION` to see related text separately. |
+| `:Lorebin context ID` | A record's reasons, effects and open issues. Use a question or `--file %` instead of an ID to search this checkout. Add `--all` to list every record instead of counts. |
 | `:Lorebin resolve SUBJECT --context KEY=VALUE` | The rule that applies to a subject under these conditions. |
 | `:Lorebin doctor` | Findings in quickfix, labeled `fix`, `review` or `improve`. Use `--all` for suggested actions or `--json` for the full evidence. |
 | `:Lorebin project --status` | The mode, project, worker name and counts of open and claimed tasks. |
@@ -129,7 +131,7 @@ Run `:Lorebin edit SOURCE --link TARGET` to connect two records. Lorebin infers 
 :Lorebin edit batch-limit --link memory-use --dry-run
 :Lorebin edit batch-limit --constraint memory-use
 :Lorebin edit new-limit --supersedes batch-limit
-:Lorebin show memory-use --trace --brief
+:Lorebin tree memory-use --brief
 :Lorebin edit batch-limit --remove-constraint memory-use
 :Lorebin edit batch-limit --unlink memory-use
 ```
@@ -156,7 +158,7 @@ Use `:Lorebin edit FACT --based-on NOTE@HASH` to cite an exact note revision. Us
 
 Use `--expand` on an unfiltered local query to search again using words from the top matches. Quickfix marks these results as `Text lead` and shows the shared words. Use `--broad` for weaker matches and the reason each record matched. Use `--brief` for one passage per record or `--titles` for IDs and titles only. The quickfix title reports any omitted passages.
 
-Recall searches this checkout by default. Use `--connected`, `--project` or `--global` to search other projects, or change the default with `:Lorebin project --scope connected`. Run `:Lorebin project --list` for registered projects and `:Lorebin project --connect PROJECT` to enable a connection. Add `-m "Parses ISO dates"` to say what this project uses from the other one. `:Lorebin project --connections` shows these descriptions.
+Recall searches this checkout by default. Use `--connected`, `--project` or `--global` to search other projects, or change the default with `:Lorebin project --scope connected`. Run `:Lorebin project --list` for registered projects and `:Lorebin project --connect PROJECT` to enable a connection. Add `-m "Parses ISO dates"` to say what this project uses from the other one. `:Lorebin project --connections` shows these descriptions. Use `:Lorebin project --slug NAME` to give this project a name that stays the same when its folder moves.
 
 These lookups open a report in a split instead.
 
@@ -307,13 +309,18 @@ Update keymaps that use the old commands.
 
 | Before | Now |
 |---|---|
+| `:Lorebin` for the menu | `:Lorebin help` |
+| `show TASK --handoff` | `context TASK` |
+| `show ID --trace`, `show ID --follow reasons` | `tree ID`, `tree ID --follow reasons` |
+| `show ID --relation VERB` | `tree ID --relation VERB --depth 1` |
+| `skill --setup --force` | `skill --setup` |
 | `link SOURCE TARGET`, `unlink SOURCE TARGET` | `edit SOURCE --link TARGET`, `edit SOURCE --unlink TARGET` |
 | `report CLAIM --check passed` | `add TITLE --claim CLAIM --check passed` |
 | `add TITLE --check` | `add TITLE --unique` |
 | `draft --submit DRAFT`, `draft --discard DRAFT` | `add DRAFT`, `remove DRAFT` |
 | `doctor --advice`, `doctor --stale` | `doctor` |
 
-Replace `show ID --explain` and `show ID --impact` in keymaps with `show ID --trace`. Run `:Lorebin doctor` to find older link fields that need conversion to [link properties](#link-records).
+Replace `show ID --explain` and `show ID --impact` in keymaps with `tree ID`. Run `:Lorebin doctor` to find older link fields that need conversion to [link properties](#link-records).
 
 ## Upgrade from Lorebin 0.14
 
@@ -327,7 +334,7 @@ Lorebin replaced most of its commands after 0.14. Update your keymaps with this 
 | `work claim`, `work finish`, `work reopen` | `claim`, `finish`, `reopen` |
 | `work report CLAIM` | `add TITLE --claim CLAIM` |
 | `work renew CLAIM`, `work release CLAIM` | `claim CLAIM --renew`, `claim CLAIM --release` |
-| `work inspect ID` | `show ID --handoff` |
+| `work inspect ID` | `context ID` |
 | `record list` | `list --records`, which leaves out open tasks |
 | `record edit ID`, `record remove ID` | `edit ID`, `remove ID` |
 | `record history ID` | `show ID --history` |
@@ -335,7 +342,7 @@ Lorebin replaced most of its commands after 0.14. Update your keymaps with this 
 | `record verify ID`, `record verify --stale` | `show ID --evidence`, `doctor` |
 | `search QUERY` | `recall QUERY`, or `recall QUERY --broad` for more matches |
 | `search --similar TITLE` | `recall --similar TITLE` |
-| `ref ID`, `explain ID` | `show ID --references`, `show ID --trace` |
+| `ref ID`, `explain ID` | `show ID --references`, `tree ID` |
 | `proposal list`, `accept`, `dismiss`, `review` | `list --inbox`, `accept`, `dismiss`, `review` |
 | `proposal send PROJECT TITLE`, `--propose` | `add TITLE --to PROJECT`, `--inbox` |
 | `--when`, `--value`, `--depends-on` | `--context`, `--data`, `--requires` |

@@ -2,7 +2,7 @@ local cli = require("lorebin.cli")
 local project = require("lorebin.project")
 local M = {}
 
-local commands = { "add", "list", "show", "timeline", "edit", "remove", "recall", "accept",
+local commands = { "add", "list", "show", "tree", "context", "timeline", "edit", "remove", "recall", "accept",
     "dismiss", "review", "claim", "finish", "reopen", "resolve", "project", "policy", "sync",
     "doctor", "query", "skill", "serve", "completion", "help" }
 local global = { "--root", "--json", "--help", "--read-only", "--agent", "--request-id" }
@@ -17,7 +17,7 @@ local links = { "--source", "--based-on", "--derived-from", "--extends", "--requ
 local clear_properties = { "--remove-constraint", "--remove-contradicts", "--remove-supersedes" }
 local types = { "task", "note", "fact", "rule" }
 local actions = {
-    show = { "--references", "--history", "--evidence", "--trace" },
+    show = { "--references", "--history", "--evidence" },
     timeline = { "--verify", "--plan", "--start", "--complete", "--cancel", "--assess", "--withdraw",
         "--hold", "--release" },
     accept = { "--automatic", "--preview" },
@@ -25,7 +25,7 @@ local actions = {
     review = { "--request", "--reply", "--diff", "--staged", "--commit" },
     claim = { "--renew", "--release" },
     project = { "--init", "--status", "--list", "--discover", "--prefer", "--forget", "--connections",
-        "--connect", "--disconnect", "--scope", "--join", "--leave", "--fork" },
+        "--connect", "--disconnect", "--scope", "--join", "--leave", "--fork", "--prune" },
 }
 local body = { "--message", "--stdin", "--edit" }
 local versions = { "--tool", "--dependency" }
@@ -33,20 +33,19 @@ local verification = { "--verified", "--tool", "--dependency", "--input" }
 local flags = {
     add = { "--type", "--claim", "--check", "--revision", "--review", "--require-check", "--next", "--unit",
         "--producer", "--run", "--event", "--data", "--command", "--metric", "--evidence", "--rationale",
-        "--tag", "--file", "--unique", "--subject", "--context", "--scope", "--recheck", "--draft", "--slug",
-        "--inbox", "--to", "--resubmit", "--link", "--origin" },
+        "--tag", "--file", "--unique", "--subject", "--context", "--scope", "--recheck", "--draft", "--publish",
+        "--slug", "--inbox", "--to", "--resubmit", "--link", "--origin" },
     list = { "--inbox", "--outbox", "--records", "--all", "--ready", "--mine", "--blocked", "--needs-me",
         "--context", "--drafts", "--status", "--type", "--tag", "--file", "--limit", "--updated", "--reverse" },
-    show = { "--brief", "--full", "--handoff", "--revision", "--format", "--relation", "--depth", "--limit",
-        "--context", "--follow", "--leads" },
+    show = { "--brief", "--full", "--revision", "--format" },
     ["show --evidence"] = versions,
-    ["show --trace"] = { "--brief", "--follow", "--leads", "--relation", "--depth", "--limit", "--context",
-        "--tool", "--dependency" },
+    tree = { "--all", "--type", "--brief", "--follow", "--leads", "--relation", "--depth", "--limit", "--context" },
+    context = { "--file", "--context", "--all" },
     timeline = { "--input", "--changed", "--closed", "--due", "--context", "--outcome", "--note", "--data",
         "--revision", "--assessment", "--fallback", "--reason" },
-    edit = { "--slug", "--remove-slug", "--add-tag", "--remove-tag", "--draft", "--title", "--revision",
-        "--append", "--replace", "--message", "--stdin", "--clear", "--subject", "--remove-subject", "--context",
-        "--remove-context", "--data", "--remove-data", "--command", "--remove-command", "--add-file",
+    edit = { "--slug", "--remove-slug", "--add-tag", "--remove-tag", "--draft", "--publish", "--title",
+        "--revision", "--append", "--replace", "--message", "--stdin", "--clear", "--subject", "--remove-subject",
+        "--context", "--remove-context", "--data", "--remove-data", "--command", "--remove-command", "--add-file",
         "--remove-file", "--link", "--unlink", "--dry-run" },
     ["edit --link"] = { "--unlink", "--relation", "--dry-run", "--revision" },
     remove = { "--dry-run", "--revision" },
@@ -64,14 +63,13 @@ local flags = {
     finish = { "--commit", "--revision", "--result" },
     reopen = { "--revision" },
     resolve = { "--context" },
-    project = { "--message" },
+    project = { "--message", "--slug", "--remove-slug", "--dry-run" },
     policy = { "--acceptance", "--from", "--type", "--require", "--checks", "--offline", "--grant", "--role",
         "--revoke" },
     sync = { "--upgrade", "--dry-run" },
     doctor = { "--all", "--since", "--limit" },
     query = { "--stdin" },
-    skill = { "--setup", "--status", "--remove", "--hook", "--agent", "--project", "--no-hook", "--dry-run",
-        "--force" },
+    skill = { "--setup", "--status", "--remove", "--hook", "--agent", "--project", "--no-hook", "--dry-run" },
     serve = { "--listen", "--restore" },
     completion = { "--line" },
 }
@@ -81,7 +79,7 @@ for name, shared in pairs({
     ["edit --link"] = { links, clear_properties },
     finish = { body, verification },
     list = { versions },
-    show = { versions },
+    tree = { versions },
     timeline = { versions },
     recall = { versions },
     review = { versions },
@@ -97,8 +95,8 @@ vim.list_extend(references, links)
 vim.list_extend(references, clear_properties)
 local paths = { "--file", "--add-file", "--remove-file", "--input", "--line" }
 local switches = { "--all", "--reverse", "--local", "--worktrees", "--connected", "--global", "--resubmit",
-    "--unique", "--draft", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready", "--mine",
-    "--blocked", "--needs-me", "--updated", "--brief", "--titles", "--full", "--broad", "--handoff", "--similar",
+    "--unique", "--draft", "--publish", "--inbox", "--outbox", "--records", "--drafts", "--require-check", "--ready",
+    "--mine", "--blocked", "--needs-me", "--updated", "--brief", "--titles", "--full", "--broad", "--similar",
     "--expand", "--upgrade", "--review", "--remove-slug", "--remove-subject", "--remove-data", "--remove-command",
     "--dry-run", "--stdin", "--edit", "--restore" }
 local valued = { "--plan", "--start", "--complete", "--cancel", "--commit", "--assess" }
@@ -194,6 +192,7 @@ local function globals(words)
         end
         i = i + 1
     end
+    if args[1] == "ls" then args[1] = "list" end
     return { args = args, sub = args[1], root = root, json = json, help = help, read_only = read_only }
 end
 
@@ -238,9 +237,10 @@ end
 
 function M.command(opts)
     local request = globals(tokenize(opts.args))
-    local args, root, sub = request.args, request.root, request.sub
+    local args, root, sub = request.args, request.root, request.sub or "tree"
+    args[1], request.sub = sub, sub
     request.options, request.values = {}, {}
-    if not sub or request.help or sub == "--version" or sub == "help" or sub == "skill" or sub == "completion" then
+    if request.help or sub == "--version" or sub == "help" or sub == "skill" or sub == "completion" then
         request.report = true
         return request
     end
@@ -369,7 +369,9 @@ local function identified(request, lead)
             return sub == "edit" and ids(request, "received") or suggestions(request)
         end
         return ids(request, vim.startswith(lead, "d-") and "draft" or "record")
-    elseif sub == "timeline" then
+    elseif sub == "context" and vim.startswith(lead, "s-") then
+        return suggestions(request)
+    elseif sub == "timeline" or sub == "tree" or sub == "context" then
         return ids(request, "record")
     end
     return {}
@@ -387,7 +389,7 @@ local function candidates(request, lead)
     elseif sub == "completion" and #args == 1 and not vim.startswith(lead, "-") then
         return { "bash", "zsh", "fish" }
     elseif prev == "--type" then
-        return sub == "policy" and { "task", "note" } or types
+        return sub == "policy" and { "task", "note" } or sub == "tree" and { "task" } or types
     elseif prev == "--status" and sub ~= "project" and sub ~= "skill" then
         return sub == "list" and statuses or { "open", "closed" }
     elseif sub == "completion" and prev == "--line" then
@@ -412,7 +414,7 @@ local function candidates(request, lead)
         return choices
     end
     if sub == "remove" and project.is_draft(prev) then return {} end
-    for _, variant in ipairs({ "--similar", "--into", "--automatic", "--trace", "--evidence" }) do
+    for _, variant in ipairs({ "--similar", "--into", "--automatic", "--evidence" }) do
         local name = sub .. " " .. variant
         if flags[name] and has(variant) then return flags[name] end
     end

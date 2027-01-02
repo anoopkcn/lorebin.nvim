@@ -245,7 +245,7 @@ end
 local function execute(opts)
     local request = arguments.command(opts)
     local root, args, sub, options = request.root, request.args, request.sub, request.options
-    if request.read_only then table.insert(args, sub and 2 or 1, "--read-only") end
+    if request.read_only then table.insert(args, 2, "--read-only") end
     if request.report then return results.report(request) end
     if (request.read_only or cli.read_only()) and (options["--edit"]
         or ((sub == "edit" or sub == "remove") and not options["--dry-run"])) then
