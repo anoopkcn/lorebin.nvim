@@ -11,6 +11,9 @@ and all clients together. Restore a missing .lorebin/id from the same
 project before opening an existing checkout. See |lorebin-index| to upgrade
 standalone 0.18 records.
 
+Lorebin 0.22.6 does not import drafts, suggestions or connections saved by
+earlier versions. Copy the drafts you need before you upgrade.
+
 Use the CLI arguments after :Lorebin. Quote multiword arguments with single
 or double quotes. Backslash escapes work without invoking a shell. Use --
 to pass the remaining arguments literally. >
@@ -550,15 +553,19 @@ session. To join it, set LOREBIN_TOKEN in Neovim's environment, change to
 an empty directory and run :Lorebin project --join URL. Use :Lorebin
 project --status to see the mode and worker name.
 
-On one machine, use :Lorebin serve --listen unix to create a Unix socket
-at .lorebin/state/serve.sock in the host checkout. Join it with
-:Lorebin project --join unix:/absolute/path/to/serve.sock.
+On one machine, use :Lorebin serve --listen unix to create a Unix socket.
+Copy the address that starts with unix: from its output and join it with
+:Lorebin project --join ADDRESS.
 
 Records in a joined checkout are read-only in Neovim. They are snapshots
 of the host's records, and Lorebin reports a conflict if a snapshot file
 changes on disk. Change a record with :Lorebin edit ID and flags such as
 --append. The plugin sends the change to the host and reloads the buffer.
 Run :Lorebin sync to fetch the latest snapshot.
+
+The plugin asks Lorebin whether a checkout is joined each time you open a
+record. If the host does not answer within three seconds, the record opens
+read-only.
 
                                                  *lorebin-suggestions*
 :Lorebin add {title} --inbox [flags]

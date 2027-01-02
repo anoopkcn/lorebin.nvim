@@ -926,6 +926,12 @@ local function test_shared(transport)
     end, debug.traceback)
     fn.jobstop(job)
     fn.jobwait({ job }, 4000)
+    if ok then
+        vim.cmd.split(fn.fnameescape(guest .. "/.lorebin/records/" .. id .. "/RECORD.md"))
+        vim.cmd.edit()
+        assert(not vim.bo.modifiable, "A joined record is editable while the host is offline.")
+        vim.cmd.bwipeout()
+    end
     api.nvim_buf_delete(server, { force = true })
     vim.env.LOREBIN_TOKEN = nil
     assert(ok, err)

@@ -258,9 +258,11 @@ Lorebin 0.22.0 and earlier refuse to remove a record that has attachments. With 
 
 A shared project gives several people or agents one task queue and one accepted history. Start the host with `:Lorebin serve`. It stops when you close its terminal buffer or quit Neovim, so run `lorebin serve` in a separate terminal for a longer session. To join it, set `LOREBIN_TOKEN` in Neovim's environment, change to an empty directory and run `:Lorebin project --join URL`. `:Lorebin project --status` shows the mode and your worker name.
 
-On one machine, you can use a Unix socket. Run `:Lorebin serve --listen unix` in the host checkout and `:Lorebin project --join unix:/path/to/host/.lorebin/state/serve.sock` in the other checkout.
+On one machine, you can use a Unix socket. Run `:Lorebin serve --listen unix` in the host checkout. Copy the address that starts with `unix:` from its output and run `:Lorebin project --join ADDRESS` in the other checkout.
 
 **Records in a joined checkout are read-only in Neovim.** They are snapshots of the host's records, and Lorebin reports a conflict if a snapshot file changes on disk. Change a record with `:Lorebin edit ID` and flags such as `--append SECTION -m TEXT`. The plugin sends the change to the host and reloads the buffer. Run `:Lorebin sync` to fetch the latest snapshot.
+
+The plugin asks Lorebin whether a checkout is joined each time you open a record. If the host does not answer within three seconds, the record opens read-only.
 
 ## Update and query the local index
 
@@ -296,6 +298,10 @@ Every checkout needs a `.lorebin/id` file. If an existing checkout lacks one, re
 For a standalone project with 0.18 records, stop writers and back up the entire `.lorebin/` directory. Preview the conversion with `:Lorebin sync --upgrade --dry-run`. Run `:Lorebin sync --upgrade` to convert the records, then run `:Lorebin doctor`.
 
 Lorebin 0.22.2 leaves accepted, dismissed and withdrawn suggestions out of `list --all`, `list --inbox --all` and `list --outbox --all`. Use `list --status` in keymaps that looked for them. With an earlier CLI, `Tab` does not complete suggestion IDs after `show` or `recall --similar --id`.
+
+Lorebin 0.22.6 keeps its local state in your user data directory instead of `.lorebin/` and does not import the old files. Before you upgrade, use the earlier version to copy any private drafts you need and review pending suggestions. Afterward, run `:Lorebin sync` in each checkout and connect your projects again. The [release notes](https://github.com/anoopkcn/lorebin/blob/HEAD/releases/v0.22.6.md) explain what to back up.
+
+With Lorebin 0.22.6, earlier versions of the plugin cannot tell that a checkout is joined to a shared project, so they leave its records editable. Update the plugin before you open records there.
 
 Update keymaps that use the old commands.
 

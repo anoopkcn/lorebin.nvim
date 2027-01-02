@@ -1,4 +1,6 @@
 local M = { executable = "lorebin" }
+local host_errors = { "Offline", "AccessDenied", "HostVersion", "InvalidResponse", "GenerationChanged",
+    "RefreshRequired" }
 
 local function diagnostic(stderr)
     local message = vim.trim(stderr or "")
@@ -34,6 +36,18 @@ end
 
 function M.read_only()
     return vim.env.LOREBIN_READ_ONLY ~= nil and vim.env.LOREBIN_READ_ONLY ~= "0"
+end
+
+function M.joined(root)
+    local argv = { M.executable, "--root", root, "--json", "--read-only", "project", "--status" }
+    local started, process = pcall(vim.system, argv, { text = true, timeout = 3000 })
+    if not started then return false end
+    local result = process:wait()
+    if result.code == 124 then return true end
+    local ok, response = pcall(vim.json.decode, result.code == 0 and result.stdout or result.stderr)
+    if not ok then return false end
+    if response.error then return vim.tbl_contains(host_errors, response.error.code) end
+    return response.result.mode == "joined"
 end
 
 function M.lookup(request, args)

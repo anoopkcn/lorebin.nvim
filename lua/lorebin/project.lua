@@ -39,10 +39,6 @@ function M.locate(optional, explicit)
     return root, file and vim.startswith(name, prefix) and name:sub(#prefix + 1) or nil
 end
 
-local function joined(root)
-    return vim.uv.fs_stat(vim.fs.joinpath(root, ".lorebin", "state", "joined")) ~= nil
-end
-
 function M.phase(workflow)
     return next(workflow.state)
 end
@@ -66,7 +62,8 @@ function M.protect(buf)
     local root, id = vim.api.nvim_buf_get_name(buf):match("^(.*/)" .. record_dir)
     if not root then return end
     local open = vim.tbl_contains(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "- STATUS: OPEN")
-    local locked = cli.read_only() or vim.env.LOREBIN_ALLOW_WRITES ~= nil or joined(root) or (open and reserved(root, id))
+    local locked = cli.read_only() or vim.env.LOREBIN_ALLOW_WRITES ~= nil or cli.joined(root)
+        or (open and reserved(root, id))
     if locked then
         vim.bo[buf].modifiable = false
     elseif vim.b[buf].lorebin_locked then
@@ -77,9 +74,11 @@ end
 
 function M.sync_record(path)
     local root, id = path:match("^(.*/)" .. record_dir .. "RECORD%.md$")
-    if not id or joined(root) then return end
+    if not id then return end
     local ok, err = pcall(cli.run, root, { "sync", id })
-    if not ok then vim.notify("lorebin: Saved " .. id .. " but sync failed. " .. err, vim.log.levels.ERROR) end
+    if not ok and not cli.joined(root) then
+        vim.notify("lorebin: Saved " .. id .. " but sync failed. " .. err, vim.log.levels.ERROR)
+    end
 end
 
 local function buffer(root, path)
