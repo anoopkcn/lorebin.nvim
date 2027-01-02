@@ -295,6 +295,23 @@ vim.keymap.set("n", "<leader>ts", "<Cmd>Lorebin recall --file %<CR>", { desc = "
 vim.keymap.set("n", "<leader>tw", "<Cmd>Lorebin recall<CR>", { desc = "Recall evidence for this line" })
 ```
 
+Reports use the `lorebin` filetype, and your colorscheme sets their colors. Output from `--json` opens as JSON instead. To change a color, define its highlight group after loading your colorscheme. The example below the table changes the color of types.
+
+| Group | What it colors | Default link |
+| --- | --- | --- |
+| `lorebinId` | IDs, commit hashes and rule subjects | `Function` |
+| `lorebinSlug` | Slugs | `Function` |
+| `lorebinType` | Types in brackets, such as `[task]` | `Special` |
+| `lorebinLabel` | Field labels, such as `Updated` | `Comment` |
+| `lorebinHint` | Counts, dates, hints and repeated tasks in a tree | `Comment` |
+| `lorebinReview` | Headings for items that need review | `WarningMsg` |
+| `lorebinTree` | Tree branches | `NonText` |
+| `lorebinOption` | Commands and flags in help | `Function` |
+
+```lua
+vim.api.nvim_set_hl(0, "lorebinType", { link = "Constant" })
+```
+
 ## Upgrade to Lorebin 0.22
 
 Update the plugin and CLI together. For shared projects, upgrade the host and all clients together.

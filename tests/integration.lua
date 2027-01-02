@@ -903,6 +903,42 @@ local function test_follow()
     vim.cmd("bwipeout!")
 end
 
+local function test_highlighting()
+    local dir = tmp .. "/highlighting"
+    fn.mkdir(dir, "p")
+    shell("--root", dir, "project", "--init")
+    local first = shell("--root", dir, "add", "Fix tests", "--message", "Updated  twice")
+    local goal = shell("--root", dir, "add", "Ship build 2 [beta] · soon", "--slug", "ship", "--requires", first)
+    shell("--root", dir, "add", "Suggested fact", "--type", "fact", "--inbox", "--message", "Details")
+    local home = api.nvim_get_current_win()
+    vim.cmd("syntax on")
+    local function highlights(command, expected)
+        local before = api.nvim_get_current_buf()
+        run('--root "' .. dir .. '" ' .. command)
+        assert(vim.wait(4000, function() return api.nvim_get_current_buf() ~= before end), vim.inspect(messages))
+        for text, group in pairs(expected) do
+            local row, col = unpack(fn.searchpos("\\V" .. text, "cnw"))
+            assert(row > 0, command .. " does not show " .. text .. ": " .. table.concat(lines(), "\n"))
+            for _, at in ipairs({ col, col + #text - 1 }) do
+                local found = fn.synIDattr(fn.synID(row, at, 1), "name")
+                assert(found == group, ("%s: %s is %s, not %s"):format(command, text, found, group))
+            end
+        end
+    end
+    highlights("tree", {
+        [goal] = "lorebinId", ["[task]"] = "lorebinType", ["ship"] = "lorebinSlug",
+        ["Ship build 2 [beta]"] = "lorebinTitle", ["└──"] = "lorebinTree", [first] = "lorebinId",
+    })
+    highlights("list", { [goal] = "lorebinId", ["[task]"] = "lorebinType", ["2 tasks"] = "lorebinHint" })
+    highlights("show " .. goal .. " --evidence", { ["Slug"] = "lorebinLabel", ["ship"] = "lorebinSlug" })
+    highlights("show " .. first, { ["Updated  twice"] = "", ["Created"] = "lorebinHint" })
+    highlights("help", { ["list"] = "lorebinOption" })
+    assert(fn.synIDattr(fn.synIDtrans(fn.hlID("lorebinId")), "name") == "Function")
+    vim.cmd("syntax off")
+    api.nvim_set_current_win(home)
+    vim.cmd.only()
+end
+
 local function test_worktree()
     local main, linked = tmp .. "/primary", tmp .. "/linked"
     fn.mkdir(main, "p")
@@ -1073,6 +1109,7 @@ local function test()
     test_review(id)
     test_timeline_and_links()
     test_follow()
+    test_highlighting()
     test_worktree()
     test_shared("http")
     if fn.has("unix") == 1 and #tmp < 93 then test_shared("unix") end

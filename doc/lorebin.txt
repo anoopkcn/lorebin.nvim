@@ -675,4 +675,20 @@ Setup is optional. The defaults are shown below. >
 Use an absolute executable path if lorebin is outside Neovim's PATH.
 The open_cmd option also accepts "vsplit", "edit" and "tabedit".
 
+                                                    *lorebin-highlight*
+Reports use the lorebin filetype, and your colorscheme sets their colors.
+Output from --json opens as JSON instead. To change a color, define its
+group after loading your colorscheme. >
+    vim.api.nvim_set_hl(0, "lorebinType", { link = "Constant" })
+<
+Group            Default link   What it colors
+lorebinId        Function       IDs, commit hashes and rule subjects
+lorebinSlug      Function       Slugs
+lorebinType      Special        Types in brackets, such as [task]
+lorebinLabel     Comment        Field labels, such as Updated
+lorebinHint      Comment        Counts, dates, hints and repeated tasks
+lorebinReview    WarningMsg     Headings for items that need review
+lorebinTree      NonText        Tree branches
+lorebinOption    Function       Commands and flags in help
+
  vim:tw=78:ts=8:noet:ft=help:norl:
