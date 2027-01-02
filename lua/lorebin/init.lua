@@ -62,22 +62,29 @@ local function revise(request, record, describe)
     info(describe(updated, response))
 end
 
+local function opens_file(options)
+    for flag in pairs(options) do
+        if flag ~= "--revision" and flag ~= "--publish" then return false end
+    end
+    return true
+end
+
 local function edit(request)
     local root, options = request.root, request.options
     if #request.values ~= 1 then error("Use :Lorebin edit ID [flags].", 0) end
     local item = local_item(request, request.values[1])
     if type(item.record) ~= "table" then
-        if not next(options) then error("Supply --title, --message or --stdin to edit " .. item.id .. ".", 0) end
+        if opens_file(options) then error("Supply --title, --message or --stdin to edit " .. item.id .. ".", 0) end
         local updated, raw = cli.run(root, request.args, nil, { stdin = request.stdin })
         if request.json then return results.display(root, raw, true) end
         return info("Updated " .. updated.id)
     end
-    if not next(options) or (options["--revision"] and vim.tbl_count(options) == 1) then
+    if opens_file(options) then
         check_revision(request, item.record)
         return open(root, item.record.path)
     end
     revise(request, item.record, function(updated, response)
-        if options["--draft"] then return "Saved draft " .. updated.id end
+        if project.is_draft(updated.id) then return "Saved draft " .. updated.id end
         if response.links and #response.links > 0 then return results.link_changes(updated.id, response) end
         if response.changed == false then return "Unchanged " .. updated.id end
         return (response.dry_run and "Would update " or "Updated ") .. updated.id
@@ -142,6 +149,7 @@ local function target(request)
     if not ok then return end
     if type(item.record) == "table" then return item.record.path end
     if type(item.target) == "string" then return project.record_path(item.target) end
+    if sub == "accept" and type(item.edit_target) == "string" then return project.record_path(item.edit_target) end
     if type(item.record_id) == "string" then return project.record_path(item.record_id) end
 end
 

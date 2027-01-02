@@ -224,6 +224,10 @@ Add `--draft` to `add` or `edit` to save a change in this checkout without publi
 
 A draft made with `edit ID --draft` changes that record when you submit it. Save any edits to the record first. Submission fails if the record changed after you made the draft.
 
+**In a linked Git worktree, `add` and `edit` save drafts by default.** There, `:Lorebin add DRAFT` sends the draft to the project inbox, and you accept it in the primary checkout. Use `--publish` with `add` or `edit` to write directly. `:Lorebin edit ID` without other flags still opens the Markdown file, and saving it changes the worktree's copy directly.
+
+After you remove a worktree, the primary checkout recovers its unsent drafts the next time Lorebin writes there. Run `:Lorebin project --prune` in the primary checkout to recover them right away, or add `--dry-run` to preview the result.
+
 ## Review suggestions
 
 | Command | What it does |

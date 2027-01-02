@@ -76,6 +76,13 @@ local function shell(...)
     return vim.trim(result.stdout)
 end
 
+local function git(dir, ...)
+    local args = { "git", "-C", dir, "-c", "user.name=Lorebin tests", "-c", "user.email=test@example.invalid",
+        "-c", "core.hooksPath=" .. tmp .. "/no-hooks" }
+    local result = vim.system(vim.list_extend(args, { ... })):wait()
+    assert(result.code == 0, result.stderr)
+end
+
 local function noted(pattern)
     for _, msg in ipairs(messages) do
         local found = msg[1]:match(pattern)
@@ -615,16 +622,10 @@ local function test_review(id)
     report('recall --line "src/test file.lua:1"', "src/test file.lua:1")
     report("recall --file % -n 1 --max-bytes 500 --json", "Check the parser")
     report("context --file %", "Check the parser")
-    local function git(...)
-        local args = { "git", "-C", root, "-c", "user.name=Lorebin tests", "-c", "user.email=test@example.invalid",
-            "-c", "core.hooksPath=" .. tmp .. "/no-hooks" }
-        local result = vim.system(vim.list_extend(args, { ... })):wait()
-        assert(result.code == 0, result.stderr)
-    end
-    git("init", "--quiet")
-    git("add", "src/test file.lua")
+    git(root, "init", "--quiet")
+    git(root, "add", "src/test file.lua")
     report("review --staged --tool zig=0.16", "Memories for staged changes")
-    git("commit", "--no-gpg-sign", "-m", id .. ": Save the sample source")
+    git(root, "commit", "--no-gpg-sign", "-m", id .. ": Save the sample source")
     report("review --commit HEAD", "Linked task " .. id)
     api.nvim_buf_set_lines(0, -1, -1, false, { "local cache_size = 100" })
     vim.cmd.write()
@@ -902,6 +903,40 @@ local function test_follow()
     vim.cmd("bwipeout!")
 end
 
+local function test_worktree()
+    local main, linked = tmp .. "/primary", tmp .. "/linked"
+    fn.mkdir(main, "p")
+    git(main, "init", "--quiet")
+    shell("--root", main, "project", "--init")
+    local id = shell("--root", main, "add", "Shared fact", "--type", "fact", "--slug", "base")
+    git(main, "add", ".")
+    git(main, "commit", "--quiet", "--no-gpg-sign", "-m", "Save the fact")
+    git(main, "worktree", "add", "--quiet", linked)
+    local there, here = '--root "' .. linked .. '" ', '--root "' .. main .. '" '
+    run(there .. 'add "Private fact" --type fact', "Saved d-")
+    run(there .. "edit base --add-tag later", "Saved draft d-")
+    local draft = noted("Saved draft (d%-%w+)")
+    run(there .. "edit base --publish")
+    assert(api.nvim_get_current_line() == "# Shared fact" and not has_line(0, "- TAGS: later"))
+    run(there .. "edit base --publish --add-tag direct", "Updated " .. id)
+    assert(has_line(0, "- TAGS: direct"))
+    vim.cmd.close()
+    run(there .. 'add "Direct fact" --type fact --publish')
+    assert(api.nvim_get_current_line() == "# Direct fact")
+    vim.cmd.close()
+    run(there .. "add " .. draft, "is pending")
+    local proposal = noted("Suggestion (s%-%w+) is pending")
+    run(there .. "accept " .. proposal, "primary checkout")
+    run(here .. "edit base")
+    local buf = api.nvim_get_current_buf()
+    api.nvim_buf_set_lines(buf, -1, -1, false, { "Unsaved" })
+    run(here .. "accept " .. proposal, "Save")
+    vim.cmd("edit!")
+    run(here .. "accept " .. proposal)
+    assert(api.nvim_get_current_buf() == buf and has_line(buf, "- TAGS: later"))
+    vim.cmd.close()
+end
+
 local function test_shared(transport)
     local host, guest = tmp .. "/" .. transport .. "/host", tmp .. "/" .. transport .. "/guest"
     fn.mkdir(host, "p")
@@ -1038,6 +1073,7 @@ local function test()
     test_review(id)
     test_timeline_and_links()
     test_follow()
+    test_worktree()
     test_shared("http")
     if fn.has("unix") == 1 and #tmp < 93 then test_shared("unix") end
     require("lorebin").setup({ lorebin_cmd = "/nonexistent/lorebin" })

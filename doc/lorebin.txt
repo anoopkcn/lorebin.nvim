@@ -189,6 +189,7 @@ Quote arguments that contain spaces. >
 --requires TASK      Name a task that must complete first.
 --link TARGET        Link the record. See |lorebin-link|.
 --draft              Save privately. See |lorebin-drafts|.
+--publish            Write directly in a linked Git worktree.
 --inbox              Submit for review. See |lorebin-suggestions|.
 --to PROJECT         Send to another project. See |lorebin-suggestions|.
 
@@ -552,6 +553,12 @@ publishing it. The plugin reports the draft ID.
 A draft made with edit changes that record on submission. Save any edits to
 the record first. Submission fails if the record changed after you made the
 draft.
+
+In a linked Git worktree, add and edit save drafts by default. There,
+:Lorebin add DRAFT sends the draft to the project inbox, and you accept it in
+the primary checkout. Use --publish to write directly. :Lorebin edit ID
+without other flags still opens the Markdown file, and saving it changes the
+worktree's copy directly.
 
                                                      *lorebin-project*
 :Lorebin project                    Show the current checkout and project ID.
